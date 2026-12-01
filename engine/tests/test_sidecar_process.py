@@ -92,3 +92,32 @@ def test_real_sidecar_pushes_job_snapshots_over_one_stream(tmp_path):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+def test_supervised_sidecar_reads_secret_from_stdin_and_exits_when_parent_dies(tmp_path):
+    token = secrets.token_hex(32)
+    env = {k: v for k, v in os.environ.items() if k != 'PIXELMEND_SESSION_TOKEN'}
+    env.update(PIXELMEND_MODELS_DIR=str(tmp_path / 'models'), PIXELMEND_SESSIONS_DIR=str(tmp_path / 'sessions'))
+    process = subprocess.Popen([sys.executable, '-m', 'pixelmend_engine'], env=env, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        process.stdin.write((json.dumps({'token': token}) + '\n').encode())
+        process.stdin.flush()
+        port = json.loads(process.stdout.readline())['port']
+        request = urllib.request.Request(f'http://127.0.0.1:{port}/health', headers={'X-PixelMend-Token': token})
+        import time
+        for attempt in range(100):
+            try:
+                with urllib.request.urlopen(request, timeout=2) as response:
+                    assert json.load(response) == {'status': 'ok'}
+                break
+            except OSError:
+                if attempt == 99:
+                    raise
+                time.sleep(.05)
+        process.stdin.close()  # What the OS does when Electron is force-quit.
+        assert process.wait(timeout=8) is not None
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()

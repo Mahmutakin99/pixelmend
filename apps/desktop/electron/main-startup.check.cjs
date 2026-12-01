@@ -28,7 +28,8 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     isDestroyed() {return false;}
   }
   const child = new EventEmitter();
-  Object.assign(child, {exitCode:null,signalCode:null,stdout:new EventEmitter(),stderr:new EventEmitter()});
+  const stdin = Object.assign(new EventEmitter(), {written:'', write(value){this.written+=value;return true;}});
+  Object.assign(child, {exitCode:null,signalCode:null,stdin,stdout:new EventEmitter(),stderr:new EventEmitter()});
   child.stdout.resume = () => {};
   child.kill = signal => {child.signalCode=signal;child.emit('exit');};
   const electron = {app,BrowserWindow,dialog:{showErrorBox(){},showMessageBox:async()=>{},...projectFixture?.dialog},
@@ -157,4 +158,10 @@ test('the editor window refuses navigation and new windows',async()=>{
  contents.emit('will-navigate',{preventDefault(){prevented=true;}},'file:///Users/someone/photo.png');
  assert.equal(prevented,true);
  assert.equal(contents.windowOpenHandler({url:'https://example.com'}).action,'deny');
+});
+
+test('the engine secret travels over stdin, never the environment',async()=>{
+ const fixture=launch();fixture.port();fixture.release();await fixture.startup;
+ const handshake=JSON.parse(fixture.child.stdin.written.split('\n')[0]);
+ assert.match(handshake.token,/^[a-f0-9]{64}$/);
 });

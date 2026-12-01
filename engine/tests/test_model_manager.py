@@ -355,10 +355,18 @@ def test_local_acquisition_verifies_copies_and_survives_source_removal(tmp_path)
     asyncio.run(run())
 
 
-def test_model_signature_ignores_windows_creation_time_representation():
+def test_model_signature_ignores_windows_creation_time_representation(monkeypatch):
     first = SimpleNamespace(st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4, st_ctime_ns=5)
     second = SimpleNamespace(st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4, st_ctime_ns=99)
+    monkeypatch.setattr('pixelmend_engine.model_manager.os.name', 'nt')
     assert ModelManager._signature(first) == ModelManager._signature(second)
+
+
+def test_model_signature_detects_posix_in_place_rewrites(monkeypatch):
+    first = SimpleNamespace(st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4, st_ctime_ns=5)
+    rewritten = SimpleNamespace(st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4, st_ctime_ns=99)
+    monkeypatch.setattr('pixelmend_engine.model_manager.os.name', 'posix')
+    assert ModelManager._signature(first) != ModelManager._signature(rewritten)
 
 
 def test_local_corrupt_candidate_never_activates(tmp_path):

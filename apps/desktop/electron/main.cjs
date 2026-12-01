@@ -40,7 +40,12 @@ async function api(route, options={}) {
 async function startEngine() {
   token = crypto.randomBytes(32).toString('hex');
   const {executable, args} = engineCommand({isPackaged:app.isPackaged, resourcesPath:process.resourcesPath, dirname:__dirname});
-  engine = spawn(executable, args, {env: {...process.env, PIXELMEND_SESSION_TOKEN: token}, stdio: ['ignore', 'pipe', 'pipe']});
+  const env = {...process.env}; delete env.PIXELMEND_SESSION_TOKEN;
+  // The secret travels over a private pipe, not the environment (visible to same-user tools).
+  // Main keeps stdin open for the engine's lifetime; EOF tells the engine its parent died.
+  engine = spawn(executable, args, {env, stdio: ['pipe', 'pipe', 'pipe']});
+  engine.stdin.on('error', () => {});
+  engine.stdin.write(`${JSON.stringify({token})}\n`);
   engine.stderr.on('data', d => {
     if (diagnosticHost) {
       const previous = engine.diagnosticLog || '';

@@ -197,7 +197,10 @@ class ModelManager:
         # descriptor and a later path stat for the same untouched file. The
         # creation time is not a content mutation signal; device, inode, size
         # and modification time still detect replacement during verification.
-        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        # On POSIX every content write advances ctime, which callers cannot set, so
+        # leased paths (adapters skip re-hashing) also catch in-place rewrites.
+        base = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        return base + (info.st_ctime_ns,) if os.name != 'nt' else base
 
     def _verify(self, path, manifest, cancel):
         """Hash a regular file in bounded chunks, allowing cancellation during verification."""

@@ -111,8 +111,13 @@ def read_cancellation(stream, interrupt):
 def watch_cancellation():
     # An unbuffered duplicate avoids holding stdin's BufferedReader lock when
     # the one-shot interpreter shuts down while the parent keeps its pipe open.
+    cancelled = []
     with os.fdopen(os.dup(sys.stdin.fileno()), 'rb', buffering=0) as control:
-        read_cancellation(control, lambda: os.kill(os.getpid(), signal.SIGINT))
+        read_cancellation(control, lambda: cancelled.append(True) or os.kill(os.getpid(), signal.SIGINT))
+    if not cancelled:
+        # EOF or garbage: the engine that owns this child is gone. Never outlive it.
+        os.kill(os.getpid(), signal.SIGINT)
+        threading.Timer(10, lambda: os._exit(70)).start()
 
 
 class StepProgress:
