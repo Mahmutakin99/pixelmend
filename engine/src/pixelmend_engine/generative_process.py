@@ -171,7 +171,8 @@ class RuntimeOwner:
                     self._stop(process,write_lock);raise RuntimeErrorCode('output_invalid')
                 if write_error.is_set() and process.poll() is not None:
                     raise RuntimeErrorCode('runtime_crashed')
-                try:line=lines.get(timeout=.025)
+                # Lines are handled as soon as they arrive; memory sampling at 10 Hz is enough.
+                try:line=lines.get(timeout=.1)
                 except queue.Empty:continue
                 try:
                     event=json.loads(line,object_pairs_hook=_unique)

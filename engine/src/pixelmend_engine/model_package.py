@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
 import os
+import threading
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -93,8 +94,24 @@ def _checked_path(root: Path, relative_path: str) -> Path:
     return target
 
 
+_VERIFIED: dict[tuple[str, str, str], tuple] = {}
+_VERIFIED_LOCK = threading.Lock()
+
+
+def _identity(details: os.stat_result) -> tuple:
+    base = (details.st_dev, details.st_ino, details.st_size, details.st_mtime_ns)
+    # Content writes advance ctime on POSIX; Windows reports creation time instead.
+    return base + (details.st_ctime_ns,) if os.name != 'nt' else base
+
+
 def _verify_file(root: Path, file: ModelPackageFile, cancel=None) -> None:
     path = _checked_path(root, file.path)
+    key = (str(path), file.path, file.sha256)
+    with _VERIFIED_LOCK:
+        known = _VERIFIED.get(key)
+    if known is not None and known == _identity(os.stat(path, follow_symlinks=False)):
+        # Already hashed in this engine process and untouched since: skip a multi-GB read per job.
+        return
     if path.stat().st_size != file.size_bytes:
         raise PackageHashMismatchError(file.path)
     digest = hashlib.sha256()
@@ -115,6 +132,8 @@ def _verify_file(root: Path, file: ModelPackageFile, cancel=None) -> None:
             raise PackageHashMismatchError(file.path)
     if digest.hexdigest() != file.sha256:
         raise PackageHashMismatchError(file.path)
+    with _VERIFIED_LOCK:
+        _VERIFIED[key] = _identity(after)
 
 
 def verify_package(root: Path, manifest: ModelPackageManifest, *, cancel=None) -> Path:

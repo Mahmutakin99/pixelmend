@@ -166,3 +166,21 @@ def test_package_rejects_linked_directory_even_when_named_like_leaf(tmp_path):
         'https://example.test/license',(ModelPackageFile('weights/weights',3,digest(b'one')),))
     with pytest.raises(PackageMissingFileError):
         verify_package(root,manifest)
+
+
+def test_repeated_verification_skips_unchanged_files_but_catches_rewrites(tmp_path, monkeypatch):
+    import pixelmend_engine.model_package as package
+    manifest = package_manifest()
+    (tmp_path / 'unet').mkdir()
+    (tmp_path / 'tokenizer').mkdir()
+    (tmp_path / 'unet/weights.bin').write_bytes(b'one')
+    (tmp_path / 'tokenizer/config.json').write_bytes(b'two')
+    verify_package(tmp_path, manifest)
+    reads = []
+    real = package.hashlib.sha256
+    monkeypatch.setattr(package.hashlib, 'sha256', lambda *a: reads.append(1) or real(*a))
+    verify_package(tmp_path, manifest)
+    assert reads == []
+    (tmp_path / 'unet/weights.bin').write_bytes(b'XXX')
+    with pytest.raises(PackageHashMismatchError):
+        verify_package(tmp_path, manifest)
