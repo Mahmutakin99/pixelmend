@@ -1,7 +1,6 @@
-"""RealESRGAN RGB inference with cancellable, disk-backed overlapping tiles."""
+"""RealESRGAN RGB inference with cancellable, overlapping tiles stitched in memory."""
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Event
 
 import numpy as np
@@ -92,40 +91,44 @@ class RealESRGANUpscale:
         check_cancel(cancel_event)
         xs, ys = tile_starts(width, self.tile_size, self.overlap), tile_starts(height, self.tile_size, self.overlap)
         total = len(xs) * len(ys)
-        # A private context removes all mapped intermediates on success, error or cancellation.
-        with TemporaryDirectory(prefix='pixelmend-tiles-', dir=self.temp_dir) as directory:
-            import shutil
-            if shutil.disk_usage(directory).free < natural[0] * natural[1] * 16 + 256 * 1024**2:
-                raise ResourceLimitError('disk_full', 'AI karo birleştirmesi için geçici disk alanı yetersiz.')
-            accum = np.memmap(Path(directory) / 'rgb.f32', dtype=np.float32, mode='w+', shape=(height * 4, width * 4, 3))
-            weights = np.memmap(Path(directory) / 'weight.f32', dtype=np.float32, mode='w+', shape=(height * 4, width * 4))
-            try:
-                completed = 0
-                for y in ys:
-                    for x in xs:
-                        check_cancel(cancel_event)
-                        right, bottom = min(width, x + self.tile_size), min(height, y + self.tile_size)
-                        # Context halo is cropped, while overlapping cores feather their estimates.
-                        x0, y0 = max(0, x - self.overlap), max(0, y - self.overlap)
-                        x1, y1 = min(width, right + self.overlap), min(height, bottom + self.overlap)
-                        data = np.ascontiguousarray(image[y0:y1, x0:x1].transpose(2, 0, 1)[None], dtype=np.float32) / 255
-                        output = self.tensor(data)[0].transpose(1, 2, 0)
-                        check_cancel(cancel_event)
-                        patch = output[(y-y0)*4:(bottom-y0)*4, (x-x0)*4:(right-x0)*4]
-                        feather = axis_weight((bottom-y)*4, y*4, height*4, self.overlap*4)[:, None] * axis_weight((right-x)*4, x*4, width*4, self.overlap*4)[None, :]
-                        accum[y*4:bottom*4, x*4:right*4] += patch * feather[:, :, None]
-                        weights[y*4:bottom*4, x*4:right*4] += feather
-                        completed += 1
-                        if progress:
-                            progress(completed, total)
-                result = np.empty((height * 4, width * 4, 3), dtype=np.uint8)
-                for row in range(0, height * 4, 64):
-                    check_cancel(cancel_event)
-                    strip = accum[row:row+64] / weights[row:row+64, :, None]
-                    result[row:row+64] = np.rint(np.clip(strip, 0, 1) * 255).astype(np.uint8)
-            finally:
-                accum._mmap.close()
-                weights._mmap.close()
+        # Tile rows are stitched in a rolling in-memory band: output rows above the next
+        # tile row's start can no longer receive feathered contributions, so they are
+        # normalized straight into the uint8 result. No disk spill, no full float buffer.
+        result = np.empty((height * 4, width * 4, 3), dtype=np.uint8)
+        band_top = 0
+        accum = np.zeros((0, width * 4, 3), dtype=np.float32)
+        weights = np.zeros((0, width * 4), dtype=np.float32)
+        completed = 0
+        for row_index, y in enumerate(ys):
+            bottom = min(height, y + self.tile_size)
+            grow = bottom * 4 - band_top - accum.shape[0]
+            if grow > 0:
+                accum = np.concatenate([accum, np.zeros((grow, width * 4, 3), np.float32)])
+                weights = np.concatenate([weights, np.zeros((grow, width * 4), np.float32)])
+            vertical = axis_weight((bottom - y) * 4, y * 4, height * 4, self.overlap * 4)[:, None]
+            for x in xs:
+                check_cancel(cancel_event)
+                right = min(width, x + self.tile_size)
+                # Context halo is cropped, while overlapping cores feather their estimates.
+                x0, y0 = max(0, x - self.overlap), max(0, y - self.overlap)
+                x1, y1 = min(width, right + self.overlap), min(height, bottom + self.overlap)
+                data = np.ascontiguousarray(image[y0:y1, x0:x1].transpose(2, 0, 1)[None], dtype=np.float32) / 255
+                output = self.tensor(data)[0].transpose(1, 2, 0)
+                check_cancel(cancel_event)
+                patch = output[(y-y0)*4:(bottom-y0)*4, (x-x0)*4:(right-x0)*4]
+                feather = vertical * axis_weight((right-x)*4, x*4, width*4, self.overlap*4)[None, :]
+                rows = slice(y * 4 - band_top, bottom * 4 - band_top)
+                accum[rows, x*4:right*4] += patch * feather[:, :, None]
+                weights[rows, x*4:right*4] += feather
+                completed += 1
+                if progress:
+                    progress(completed, total)
+            final = ys[row_index + 1] * 4 if row_index + 1 < len(ys) else height * 4
+            count = final - band_top
+            result[band_top:final] = np.rint(np.clip(accum[:count] / weights[:count, :, None], 0, 1) * 255).astype(np.uint8)
+            accum, weights = accum[count:].copy(), weights[count:].copy()
+            band_top = final
+        del accum, weights
         check_cancel(cancel_event)
         if target_size != natural:
             result = np.asarray(Image.fromarray(result).resize(target_size, Image.Resampling.LANCZOS)).copy()
