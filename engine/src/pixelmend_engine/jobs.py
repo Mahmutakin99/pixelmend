@@ -23,6 +23,7 @@ from .adapter_cache import AdapterCache
 from .model_catalog import UPSCALE_MODELS, INPAINT_MODELS, AI_MODELS
 from .fallback import may_retry_cpu, check_cpu_capacity
 from .events import ChangeSignal
+from .idle import release_heap
 from .compute import ComputeCoordinator
 
 TERMINAL = frozenset({'completed', 'failed', 'cancelled'})
@@ -150,7 +151,7 @@ class JobQueue:
 
     def __init__(self, assets: AssetStore, *, processor=process, max_jobs=32,
                  result_budget=POLICY.result_budget_bytes, model_manager: ModelManager | None = None,
-                 coordinator=None, generative_service=None):
+                 coordinator=None, generative_service=None, idle_release_seconds=120):
         self.assets = assets
         self.processor = processor
         self.max_jobs = max_jobs
@@ -159,6 +160,8 @@ class JobQueue:
         self.coordinator = coordinator or getattr(model_manager, 'coordinator', None) or ComputeCoordinator()
         self.generative_service = generative_service
         self.adapter_cache = AdapterCache()
+        self.idle_release_seconds = idle_release_seconds
+        self._idle_timer = None
         self.changes = ChangeSignal()
         self.jobs = {}
         self.pending = asyncio.Queue()
@@ -356,11 +359,25 @@ class JobQueue:
         """Await the whole native call before publishing results or releasing assets."""
         while True:
             job = await self.pending.get()
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+                self._idle_timer = None
             if job is None:
                 self.pending.task_done()
                 return
             await self._execute_job(job)
             del job
+            if self.pending.empty() and self.idle_release_seconds is not None:
+                # Sessions stay warm for follow-up edits, then free native memory while idle.
+                self._idle_timer = asyncio.get_running_loop().call_later(
+                    self.idle_release_seconds, self._release_idle)
+
+    def _release_idle(self):
+        self._idle_timer = None
+        if not self.pending.empty() or any(job.status in {'running', 'cancelling'} for job in self.jobs.values()):
+            return
+        self.adapter_cache.close()
+        release_heap()
 
     async def _execute_job(self, job):
         """End every per-job reference before the consumer waits for more work."""

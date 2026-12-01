@@ -61,3 +61,11 @@ def select_fastest(timings):
 def provider_is_active(session_providers, requested: str):
     """Avoid reporting a requested EP after ONNX Runtime silently fell back."""
     return requested in session_providers
+
+
+def quiet_threads(options):
+    """Idle ORT workers sleep instead of spin-waiting; spinning burns CPU and battery between tiles."""
+    options.inter_op_num_threads = 1
+    options.add_session_config_entry('session.intra_op.allow_spinning', '0')
+    options.add_session_config_entry('session.inter_op.allow_spinning', '0')
+    return options

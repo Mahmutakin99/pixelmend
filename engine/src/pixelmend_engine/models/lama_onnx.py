@@ -4,6 +4,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from ..execution_profile import quiet_threads
+
 from ..model_store import LAMA_ONNX_MANIFEST, model_file_path, verify_model_file
 from ..inference_evidence import InferenceEvidence
 
@@ -44,6 +46,7 @@ class LamaInpaint:
         if type(intra_op_threads) is not int or intra_op_threads < 1:
             raise ValueError('intra_op_threads must be positive')
         options.intra_op_num_threads = intra_op_threads
+        quiet_threads(options)
         self.evidence = InferenceEvidence(options, providers)
         self.session = ort.InferenceSession(str(path), sess_options=options, providers=providers or ['CPUExecutionProvider'])
         inputs = {i.name: i for i in self.session.get_inputs()}

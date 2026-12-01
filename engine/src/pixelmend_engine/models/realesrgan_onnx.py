@@ -6,6 +6,8 @@ from threading import Event
 
 import numpy as np
 import onnxruntime as ort
+
+from ..execution_profile import quiet_threads
 from PIL import Image
 
 from ..policy import POLICY, ResourceLimitError, validate_dimensions
@@ -54,6 +56,7 @@ class RealESRGANUpscale:
         ort.disable_telemetry_events()
         options = ort.SessionOptions()
         options.intra_op_num_threads = intra_op_threads
+        quiet_threads(options)
         self.evidence = InferenceEvidence(options, providers, enabled=session is None)
         self.session = session if session is not None else ort.InferenceSession(
             str(model_path), sess_options=options, providers=providers or ['CPUExecutionProvider'])
