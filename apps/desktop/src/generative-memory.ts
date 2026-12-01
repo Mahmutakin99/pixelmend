@@ -5,9 +5,11 @@ export class GenerativeMemoryMonitor{
  start(){if(!this.stopped)return;this.stopped=false;void this.refresh();}
  stop(){this.stopped=true;clearTimeout(this.timer);}
  private async refresh(){
-  try{const report=await this.query();if(!this.stopped)this.receive(report);}
+  // Memory is advisory between actions; skip checks while the window is hidden or unfocused.
+  const attentive=typeof document==='undefined'||(!document.hidden&&document.hasFocus());
+  try{if(attentive){const report=await this.query();if(!this.stopped)this.receive(report);}}
   catch(error){if(!this.stopped)this.failed(error);}
-  finally{if(!this.stopped)this.timer=setTimeout(()=>{void this.refresh();},2000);}
+  finally{if(!this.stopped)this.timer=setTimeout(()=>{void this.refresh();},attentive?5000:15000);}
  }
 }
 export const memoryGiB=(bytes:number)=>`${(bytes/1024**3).toFixed(1)} GiB`;

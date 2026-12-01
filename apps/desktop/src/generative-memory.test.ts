@@ -7,12 +7,12 @@ it('explains adaptive generation and waiting without calling admitted memory ins
  expect(memoryMessage({...report,execution_mode:'adaptive',available_memory_bytes:4.2*1024**3})).toBe('Belleğe uyumlu üretim kullanılacak; işlem daha uzun sürebilir.');
  expect(memoryMessage({...report,waiting_for_memory:true,memory_pressure:'critical'})).toBe('Belleğin rahatlaması bekleniyor. İşlem otomatik devam edecek.');
 });
-it('refreshes idle memory every two seconds and stops when panel closes',async()=>{
+it('refreshes idle memory every five seconds and stops when panel closes',async()=>{
  vi.useFakeTimers();const values:GenerativePreflight[]=[];let calls=0;
  const monitor=new GenerativeMemoryMonitor(async()=>{calls++;return report;},value=>values.push(value));
  monitor.start();await vi.advanceTimersByTimeAsync(0);expect(values).toEqual([report]);
- await vi.advanceTimersByTimeAsync(2000);expect(calls).toBe(2);
- monitor.stop();await vi.advanceTimersByTimeAsync(4000);expect(calls).toBe(2);
+ await vi.advanceTimersByTimeAsync(5000);expect(calls).toBe(2);
+ monitor.stop();await vi.advanceTimersByTimeAsync(10000);expect(calls).toBe(2);
 });
 it('does not overlap slow queries or deliver results after closing',async()=>{
  vi.useFakeTimers();let release!:(v:GenerativePreflight)=>void;let calls=0;const values:GenerativePreflight[]=[];

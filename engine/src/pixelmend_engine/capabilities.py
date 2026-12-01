@@ -4,6 +4,7 @@ import os
 import platform
 import subprocess
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 
 import psutil
 
@@ -33,6 +34,7 @@ class Capabilities:
         return asdict(self)
 
 
+@lru_cache(maxsize=1)
 def available_execution_providers() -> tuple[str, ...]:
     """Read ORT build providers when installed; this is not a model session probe."""
     try:
@@ -55,6 +57,7 @@ def generative_capabilities(total_ram_bytes: int, runtime_installed: bool) -> di
             'accepted_profiles': []}
 
 
+@lru_cache(maxsize=None)
 def _mac_sysctl(key: str) -> str | None:
     """Read a small, public macOS hardware fact without treating it as VRAM."""
     try:
