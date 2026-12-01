@@ -41,6 +41,6 @@ test('the command fails when a budget is exceeded', () => {
   try {
     const result = spawnSync(process.execPath, [script, app, '--platform', 'macos-arm64'], {encoding: 'utf8'});
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stdout, /engine: 300 MiB > 245 MiB/);
+    assert.match(result.stdout, /engine: 300 MiB > 255 MiB/);
   } finally { rmSync(root, {recursive: true, force: true}); }
 });

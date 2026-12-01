@@ -2,11 +2,11 @@
   "unit": "MiB",
   "note": "Installed-bundle ceilings per component. Tighten after each milestone; never raise without a measured reason.",
   "macos-arm64": {
-    "total": 1450,
-    "electron": 262,
-    "asar": 10,
-    "engine": 245,
-    "generative_runtime": 920,
+    "total": 840,
+    "electron": 220,
+    "asar": 2,
+    "engine": 255,
+    "generative_runtime": 350,
     "native_helper": 8
   }
 }

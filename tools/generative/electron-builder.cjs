@@ -5,6 +5,10 @@ module.exports={...desktop.build,
  directories:{...desktop.build.directories,output:path.join(root,'.local-notes/generative/releases',desktop.version)},
  dmg:{...desktop.build.dmg,sign:true},
  artifactName:'PixelMend-${version}-${arch}.${ext}',
+ // Release hardening. Inspect arguments stay enabled because packaged acceptance
+ // drives this exact bundle with Playwright, which attaches through them.
+ electronFuses:{runAsNode:false,enableNodeOptionsEnvironmentVariable:false,enableCookieEncryption:true,
+  enableEmbeddedAsarIntegrityValidation:true,onlyLoadAppFromAsar:true},
  extraResources:[...desktop.build.extraResources,
   {from:path.join(root,'.local-notes/generative/dist/pixelmend-generative-runtime'),to:'generative-runtime'},
   {from:path.join(root,'THIRD_PARTY_NOTICES.md'),to:'THIRD_PARTY_NOTICES.md'},

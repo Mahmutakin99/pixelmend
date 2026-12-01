@@ -26,8 +26,6 @@
     "package:mac:generative": "node ../../tools/generative/package-mac.mjs"
   },
   "dependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
   },
@@ -35,6 +33,8 @@
     "@playwright/test": "^1.63.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "electron": "^40.0.0",
     "electron-builder": "^26.0.0",
     "typescript": "^5.9.0",
@@ -49,7 +49,12 @@
     "productName": "PixelMend",
     "files": [
       "dist/**",
-      "electron/**"
+      "electron/**",
+      "!electron/**/*.check.cjs"
+    ],
+    "electronLanguages": [
+      "en",
+      "tr"
     ],
     "extraResources": [
       {
