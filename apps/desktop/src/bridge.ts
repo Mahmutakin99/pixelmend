@@ -23,6 +23,7 @@ export interface DesktopBridge {
   capabilities():Promise<Capabilities>;
   startJob(payload:{assetId:string;operation:'remove'|'upscale';modelId?:string;intent?:'resize'|'preserve_size';removeMethod?:'lama'|'opencv';selectionStrokes?:Stroke[];targetWidth?:number;targetHeight?:number;upscaleMethod?:UpscaleMethod}):Promise<JobSnapshot>;
   job(id:string):Promise<JobSnapshot>;cancel(id:string):Promise<unknown>;
+  onJob(callback:(snapshot:JobSnapshot)=>void):()=>void;
   openImage():Promise<AssetView|null>;continueResult(job:string,result:string):Promise<AssetView>;
   settings():Promise<Preferences>;setSettings(value:Preferences):Promise<void>;
   onAction(callback:(action:string)=>void):()=>void;

@@ -21,6 +21,8 @@ import httpx
 from .model_catalog import DEFAULT_MODEL_CATALOG, ModelCatalogEntry
 from .model_store import ModelManifest, model_file_path
 from .compute import ComputeCoordinator
+from .verification_ledger import VerificationLedger, runtime_fingerprint
+from .events import ChangeSignal
 
 CHUNK_BYTES = 1024 * 1024
 DISK_RESERVE_BYTES = 64 * 1024 * 1024
@@ -106,8 +108,11 @@ class ModelManager:
     """Workers own blocking IO; state and leases are protected across loop/worker threads."""
 
     def __init__(self, models_dir: Path, *, catalog: Iterable[ModelCatalogEntry] = DEFAULT_MODEL_CATALOG,
-                 downloader=stream_pinned_model, prober=None, coordinator=None):
+                 downloader=stream_pinned_model, prober=None, coordinator=None,
+                 fingerprint=runtime_fingerprint):
         self.models_dir = Path(models_dir).absolute()
+        # Unchanged verified files skip hashing and their last successful probe on launch.
+        self._ledger = VerificationLedger(self.models_dir, fingerprint)
         entries = tuple(catalog)
         self._catalog = {entry.id: entry for entry in entries}
         if len(entries) != len(self._catalog):
@@ -128,6 +133,7 @@ class ModelManager:
         self._closed = False
         self._started = False
         self._version = 0
+        self.changes = ChangeSignal()
         self._views = {}
         for entry in entries:
             m = entry.manifest
@@ -157,6 +163,7 @@ class ModelManager:
         with self._mutex:
             self._views[model_id].update(values)
             self._version += 1
+        self.changes.notify()
 
     def list_models(self):
         with self._mutex:
@@ -221,6 +228,21 @@ class ModelManager:
             if self._signature(info) != self._signature(final):
                 raise ModelManagerError('changed_model', 'Model changed during verification.')
             return self._signature(final)
+
+    def _known_signature(self, model_id, manifest, target):
+        """Return the file signature when the ledger proves it was already verified, else None."""
+        try:
+            info = os.stat(target, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(info.st_mode) or info.st_size != manifest.size_bytes:
+            return None
+        return self._signature(info) if self._ledger.verified(model_id, manifest, info) else None
+
+    def _remember(self, model_id, manifest, target, signature):
+        info = os.stat(target, follow_symlinks=False)
+        if self._signature(info) == signature:
+            self._ledger.record_verified(model_id, manifest, info)
 
     async def start(self):
         """Scan metadata before serving; verify/probe cached models in tracked tasks."""
@@ -337,11 +359,15 @@ class ModelManager:
                 self._change(model_id, state='deleting')
                 target.unlink(missing_ok=True)
                 self._signatures.pop(model_id, None)
+                self._ledger.forget(model_id)
                 self._change(model_id, state='absent', downloaded_bytes=0, stored_bytes=0, probe=None)
                 return
             self._change(model_id, state='verifying')
             try:
-                signature = self._verify(target, manifest, cancel)
+                signature = self._known_signature(model_id, manifest, target) if operation != 'install' else None
+                if signature is None:
+                    signature = self._verify(target, manifest, cancel)
+                    self._remember(model_id, manifest, target, signature)
             except ModelManagerError as error:
                 if operation != 'install' or error.code not in {'missing_model', 'size_mismatch', 'hash_mismatch'}:
                     raise
@@ -376,6 +402,7 @@ class ModelManager:
                     _check_cancel(cancel)
                     os.replace(candidate, target)
                     signature = self._signature(target.stat())
+                    self._remember(model_id, manifest, target, signature)
             self._signatures[model_id] = signature
             self._change(model_id, downloaded_bytes=manifest.size_bytes, stored_bytes=manifest.size_bytes)
             _check_cancel(cancel)
@@ -383,6 +410,11 @@ class ModelManager:
                 self._change(model_id, state='installed', probe={
                     'status': 'unmeasured', 'selected_provider': None, 'providers': [], 'measured_at': None})
                 return
+            if operation == 'discover':
+                cached = self._ledger.probe(model_id, manifest, target.stat())
+                if cached is not None and self._signature(target.stat()) == signature:
+                    self._change(model_id, state='ready', probe={'status': 'passed', **cached})
+                    return
             probe = {'status': 'running', 'selected_provider': None, 'providers': [], 'measured_at': None}
             self._change(model_id, state='probing', probe=probe)
             try:
@@ -404,10 +436,11 @@ class ModelManager:
                              'measured_at': datetime.now(timezone.utc).isoformat()})
                 raise ModelManagerError('probe_failed', 'Model runtime probe failed.') from None
             _check_cancel(cancel)
-            self._change(model_id, state='ready', probe={
-                'status': 'passed', 'selected_provider': selected, 'providers': providers,
-                'execution': result.get('execution'),
-                'measured_at': datetime.now(timezone.utc).isoformat()})
+            measured = {'selected_provider': selected, 'providers': providers,
+                        'execution': result.get('execution'),
+                        'measured_at': datetime.now(timezone.utc).isoformat()}
+            self._ledger.record_probe(model_id, manifest, target.stat(), measured)
+            self._change(model_id, state='ready', probe={'status': 'passed', **measured})
         except _Cancelled:
             self._change(model_id, state='cancelled', error=None)
         except ModelManagerError as error:
@@ -460,21 +493,19 @@ class ModelManager:
                 raise ModelManagerError('not_ready', 'Model has no successful runtime probe.')
             return probe['selected_provider']
 
-    async def events(self):
-        """Coalesce progress into bounded latest-state SSE instead of unbounded queues."""
+    async def events(self, heartbeat: float = 15):
+        """Coalesce progress into latest-state SSE; sleep until a change or heartbeat."""
         version = -1
-        ticks = 0
         while not self._closed:
             with self._mutex:
                 changed = version != self._version
                 version = self._version
                 snapshot = self.list_models() if changed else None
-            if snapshot is not None:
-                yield snapshot
-            elif ticks % 60 == 0:
-                yield None
-            ticks += 1
-            await asyncio.sleep(.25)
+            yield snapshot
+            seen = self.changes.version
+            await self.changes.wait(seen, heartbeat)
+            # Coalesce bursts (download progress) into one snapshot per short window.
+            await asyncio.sleep(.05)
 
     async def close(self):
         """Cancel transport cooperatively and drain threads, including native probes."""

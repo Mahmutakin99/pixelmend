@@ -28,7 +28,7 @@ import { selectableModels, isModelPreparing, modelAvailability } from "./models"
 import { showsAiControls } from "./ai-controls";
 import {useGenerative} from "./useGenerative";
 import {GenerativePanel} from "./GenerativePanel";
-import type {GenerativeRequest} from "./bridge";
+import type {GenerativeRequest, JobSnapshot} from "./bridge";
 import "./bridge";
 import "./style.css";
 import "./tokens.css";
@@ -343,12 +343,12 @@ function App() {
   };
   useEffect(() => {
     if (!job) return;
-    let live = true,
-      timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
+    // Main pushes snapshots on change; one initial read covers events before subscribing.
+    let live = true, settled = false;
+    const handle = async (s: JobSnapshot) => {
+      if (!live || settled || s.job_id !== job.job_id) return;
+      if (["completed", "failed", "cancelled"].includes(s.status)) settled = true;
       try {
-        const s = await window.pixelmend.job(job.job_id);
-        if (!live) return;
         if (s.status === "completed") {
           const next = await window.pixelmend.continueResult(
             job.job_id,
@@ -375,7 +375,6 @@ function App() {
                   ? "Nesne siliniyor…"
                   : "Görsel büyütülüyor…",
           );
-          timer = setTimeout(poll, 150);
         }
       } catch (error) {
         if (live) {
@@ -386,10 +385,11 @@ function App() {
         }
       }
     };
-    void poll();
+    const stop = window.pixelmend.onJob(snapshot => void handle(snapshot));
+    window.pixelmend.job(job.job_id).then(handle, error => { if (live) void handle({job_id: job.job_id, status: 'failed', result_ids: [], error: {code: 'job', message: String(error?.message || error)}}); });
     return () => {
       live = false;
-      clearTimeout(timer);
+      stop();
     };
   }, [job]);
   const process = async (op: "remove" | "upscale", d?: Dimensions) => {

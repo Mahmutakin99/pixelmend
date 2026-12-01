@@ -30,9 +30,15 @@ def prepare_roi(image, mask):
 
 
 class LamaInpaint:
-    def __init__(self, models_dir=None, *, model_path=None, providers=None, intra_op_threads=4):
-        """Verify provenance before loading native model code."""
-        path = verify_model_file(model_path if model_path is not None else model_file_path(models_dir, LAMA_ONNX_MANIFEST), LAMA_ONNX_MANIFEST)
+    def __init__(self, models_dir=None, *, model_path=None, providers=None, intra_op_threads=4, verified=False):
+        """Verify provenance before loading native model code.
+
+        ``verified=True`` is only for paths leased from ModelManager, which already
+        proved the pinned digest and pins the file identity for the lease.
+        """
+        path = model_path if model_path is not None else model_file_path(models_dir, LAMA_ONNX_MANIFEST)
+        if not verified or model_path is None:
+            path = verify_model_file(path, LAMA_ONNX_MANIFEST)
         ort.disable_telemetry_events()
         options = ort.SessionOptions()
         if type(intra_op_threads) is not int or intra_op_threads < 1:

@@ -141,6 +141,30 @@ def job_router(queue, assets, auth):
                 await mask.close()
         return {'job_id': job.job_id}
 
+    @router.get('/jobs/events')
+    async def all_events(heartbeat: float = 15):
+        """Push every job's latest snapshot when it changes; idle streams only heartbeat."""
+        heartbeat = min(max(heartbeat, .05), 60)
+
+        async def stream():
+            sent = {}
+            while True:
+                seen = queue.changes.version
+                current = {}
+                for job_id, job in list(queue.jobs.items()):
+                    snapshot = job.snapshot()
+                    current[job_id] = key = json.dumps(snapshot, sort_keys=True, default=str)
+                    if sent.get(job_id) != key:
+                        yield f"event: job\ndata: {key}\n\n"
+                sent = current
+                if await queue.changes.wait(seen, heartbeat) == seen:
+                    yield ': heartbeat\n\n'
+                # Coalesce tile-progress bursts into at most ~20 snapshots per second.
+                await asyncio.sleep(.05)
+
+        return StreamingResponse(stream(), media_type='text/event-stream',
+                                 headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
     @router.get('/jobs/{job_id}')
     async def status(job_id: str):
         return lookup(job_id).snapshot()
@@ -167,17 +191,15 @@ def job_router(queue, assets, auth):
 
         async def stream():
             cursor = last_event_id
-            ticks = 0
             while True:
+                seen = queue.changes.version
                 for event in job.events[cursor:]:
                     cursor = event['id']
                     yield f"id: {cursor}\nevent: {event['event']}\ndata: {json.dumps(event['data'])}\n\n"
                 if job.status in TERMINAL:
                     return
-                if ticks % 50 == 0:
+                if await queue.changes.wait(seen, 15) == seen:
                     yield ': heartbeat\n\n'
-                ticks += 1
-                await asyncio.sleep(.1)
 
         return StreamingResponse(stream(), media_type='text/event-stream',
                                  headers={'Cache-Control': 'no-store'})

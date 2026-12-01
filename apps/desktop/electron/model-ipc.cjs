@@ -42,8 +42,8 @@ function jobForm(payload, policy = {}, resourceMode = 'automatic') {
   return form;
 }
 
-// A single authenticated stream serves all renderer listeners with bounded retry/backlog.
-function createModelEvents(api) {
+// A single authenticated SSE stream serves all renderer listeners with bounded retry/backlog.
+function createEventStream(api, {route, event, channel, valid}) {
   const subscribers = new Map();
   let controller, task, retryTimer, releaseRetry, closed = false;
   const stop = () => { controller?.abort();clearTimeout(retryTimer);releaseRetry?.(); };
@@ -52,24 +52,24 @@ function createModelEvents(api) {
     while (!closed && subscribers.size) {
       controller = new AbortController();
       try {
-        const response = await api('/models/events', {signal:controller.signal});
+        const response = await api(route, {signal:controller.signal});
         const reader = response.body.getReader();
         const decoder = new TextDecoder();let buffer = '';
         try {
           while (!controller.signal.aborted) {
             const {done,value} = await reader.read();if (done) break;
             buffer += decoder.decode(value, {stream:true});
-            if (buffer.length > 1_048_576) throw new Error('Model event too large');
+            if (buffer.length > 1_048_576) throw new Error('Engine event too large');
             buffer = buffer.replace(/\r\n/g, '\n');
             let end;
             while ((end = buffer.indexOf('\n\n')) >= 0) {
               const frame = buffer.slice(0,end);buffer = buffer.slice(end+2);
-              if (!frame.split('\n').some(line=>line === 'event: models')) continue;
+              if (!frame.split('\n').some(line=>line === `event: ${event}`)) continue;
               const data = frame.split('\n').filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trimStart()).join('\n');
               const snapshot = JSON.parse(data);
-              if (!Array.isArray(snapshot.models)) continue;
+              if (!valid(snapshot)) continue;
               failures = 0;
-              for (const sender of subscribers.values()) if (!sender.isDestroyed()) sender.send('pixelmend:models-event', snapshot);
+              for (const sender of subscribers.values()) if (!sender.isDestroyed()) sender.send(channel, snapshot);
             }
           }
         } finally { await reader.cancel().catch(()=>{});reader.releaseLock(); }
@@ -93,6 +93,9 @@ function createModelEvents(api) {
     close() { closed=true;subscribers.clear();stop(); },
   };
 }
+const createModelEvents = api => createEventStream(api, {route:'/models/events', event:'models', channel:'pixelmend:models-event', valid:value=>Array.isArray(value?.models)});
+// Job snapshots are pushed on change, replacing renderer polling of every active job.
+const createJobEvents = api => createEventStream(api, {route:'/jobs/events', event:'job', channel:'pixelmend:job-event', valid:value=>typeof value?.job_id==='string'&&/^[a-f0-9]{32}$/.test(value.job_id)});
 function registerModelIpc(ipcMain, api, authorized) {
   const events = createModelEvents(api);
   const requireSender = event => { if (!authorized(event.sender)) throw new Error('Geçersiz pencere'); };
@@ -112,6 +115,9 @@ function registerModelIpc(ipcMain, api, authorized) {
   });
   ipcMain.on('pixelmend:models-subscribe',event=>{if(authorized(event.sender))events.subscribe(event.sender);});
   ipcMain.on('pixelmend:models-unsubscribe',event=>{if(authorized(event.sender))events.unsubscribe(event.sender);});
-  return events;
+  const jobs = createJobEvents(api);
+  ipcMain.on('pixelmend:jobs-subscribe',event=>{if(authorized(event.sender))jobs.subscribe(event.sender);});
+  ipcMain.on('pixelmend:jobs-unsubscribe',event=>{if(authorized(event.sender))jobs.unsubscribe(event.sender);});
+  return {subscribe:sender=>events.subscribe(sender), unsubscribe:sender=>{events.unsubscribe(sender);jobs.unsubscribe(sender);}, close(){events.close();jobs.close();}};
 }
-module.exports = {modelRoute, jobForm, createModelEvents, registerModelIpc};
+module.exports = {modelRoute, jobForm, createEventStream, createModelEvents, createJobEvents, registerModelIpc};

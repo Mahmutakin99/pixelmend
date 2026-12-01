@@ -22,9 +22,11 @@ from .paths import get_coreml_cache_dir
 from .adapter_cache import AdapterCache
 from .model_catalog import UPSCALE_MODELS, INPAINT_MODELS, AI_MODELS
 from .fallback import may_retry_cpu, check_cpu_capacity
+from .events import ChangeSignal
 from .compute import ComputeCoordinator
 
 TERMINAL = frozenset({'completed', 'failed', 'cancelled'})
+_OBSERVED = frozenset({'status', 'progress', 'error', 'results'})
 
 
 def process(image, mask, algorithm, scale, target_size=None, *, model_path=None,
@@ -64,7 +66,7 @@ def process(image, mask, algorithm, scale, target_size=None, *, model_path=None,
         settings = inference_settings(resource_mode)
         key = ('lama', str(model_path), provider, resource_mode)
         factory = lambda: LamaInpaint(model_path=model_path, providers=provider_config,
-                                      intra_op_threads=settings['intra_op_threads'])
+                                      intra_op_threads=settings['intra_op_threads'], verified=True)
         adapter = adapter_cache.get(key, factory) if adapter_cache else factory()
         if not provider_is_active(adapter.session.get_providers(), provider):
             raise ModelManagerError('provider_unavailable', 'Seçilen hızlandırma sağlayıcısı etkin değil. Modeli yeniden sınayın.')
@@ -118,10 +120,19 @@ class Job:
     fallback_reason: str | None = None
     result_metadata: dict = field(default_factory=dict)
     cancel_event: Event = field(default_factory=Event)
+    # Set by the queue; observed fields wake job event streams instead of polling.
+    signal: ChangeSignal | None = field(default=None, repr=False, compare=False)
+
+    def __setattr__(self, name, value):
+        object.__setattr__(self, name, value)
+        if name in _OBSERVED and (signal := self.__dict__.get('signal')) is not None:
+            signal.notify()
 
     def emit(self, event, **data):
         """Assign monotonic event ids for deterministic SSE replay."""
         self.events.append({'id': len(self.events) + 1, 'event': event, 'data': data})
+        if self.signal is not None:
+            self.signal.notify()
 
     def snapshot(self):
         return {'job_id': self.job_id, 'status': self.status,
@@ -148,6 +159,7 @@ class JobQueue:
         self.coordinator = coordinator or getattr(model_manager, 'coordinator', None) or ComputeCoordinator()
         self.generative_service = generative_service
         self.adapter_cache = AdapterCache()
+        self.changes = ChangeSignal()
         self.jobs = {}
         self.pending = asyncio.Queue()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='inference')
@@ -222,6 +234,7 @@ class JobQueue:
                 raise
         job.compute_ticket = self.coordinator.reserve_job()
         self.jobs[job.job_id] = job
+        job.signal = self.changes
         job.emit('queued', **job.snapshot())
         self.pending.put_nowait(job)
         return job
@@ -248,6 +261,7 @@ class JobQueue:
                   generative_reservations=reservations, generation_seed=request.seed)
         job.compute_ticket = self.coordinator.reserve_job()
         self.jobs[job.job_id] = job
+        job.signal = self.changes
         job.emit('queued', **job.snapshot())
         self.pending.put_nowait(job)
         return job
@@ -265,6 +279,7 @@ class JobQueue:
         if job.status not in TERMINAL:
             raise ValueError('job is still active')
         del self.jobs[job_id]
+        self.changes.notify()
 
     def events_after(self, job_id, cursor):
         return [event for event in self.get(job_id).events if event['id'] > cursor]

@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const modelListeners = new Set();
+const jobListeners = new Set();
+ipcRenderer.on('pixelmend:job-event', (_event, snapshot) => { for (const callback of jobListeners) callback(snapshot); });
 ipcRenderer.on('pixelmend:models-event', (_event, snapshot) => {
   for (const callback of modelListeners) callback(snapshot);
 });
@@ -20,6 +22,12 @@ contextBridge.exposeInMainWorld('pixelmend', {
     modelListeners.add(callback);
     if (modelListeners.size === 1) ipcRenderer.send('pixelmend:models-subscribe');
     return () => { modelListeners.delete(callback); if (!modelListeners.size) ipcRenderer.send('pixelmend:models-unsubscribe'); };
+  },
+  onJob: callback => {
+    if (typeof callback !== 'function') throw new Error('Geçersiz iş dinleyicisi');
+    jobListeners.add(callback);
+    if (jobListeners.size === 1) ipcRenderer.send('pixelmend:jobs-subscribe');
+    return () => { jobListeners.delete(callback); if (!jobListeners.size) ipcRenderer.send('pixelmend:jobs-unsubscribe'); };
   },
   openImage: () => ipcRenderer.invoke('pixelmend:open-image'),
   startJob: payload => ipcRenderer.invoke('pixelmend:start-job', payload), job: id => ipcRenderer.invoke('pixelmend:job', id),

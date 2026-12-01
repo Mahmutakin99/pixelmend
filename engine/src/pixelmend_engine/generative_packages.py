@@ -4,6 +4,7 @@ This module never imports a model library. Only explicit installation performs
 network I/O; verification and inference are local. Renderer paths are not used.
 """
 import asyncio
+from .events import ChangeSignal
 from collections import defaultdict
 from contextlib import contextmanager
 from copy import deepcopy
@@ -151,7 +152,7 @@ class PackageReservation:
                 self.released=True
                 lock=self.manager._lease_locks[self.id]
                 lock.release()
-                self.manager._views[self.id]['in_use']-=1;self.manager._version+=1
+                self.manager._views[self.id]['in_use']-=1;self.manager._bump()
                 if not lock.is_locked:self.manager._lease_locks.pop(self.id)
 
 
@@ -165,7 +166,7 @@ class PackageManager:
         self.downloader=downloader;self.prober=prober;self.before_probe=before_probe
         self.coordinator=coordinator or ComputeCoordinator()
         self._mutex=threading.RLock();self._tasks={};self._cancels={};self._lease_locks={};self._closed=False
-        self._io=asyncio.Semaphore(2);self._version=0;self._views={}
+        self._io=asyncio.Semaphore(2);self._version=0;self.changes=ChangeSignal();self._views={}
         for id,d in self.catalog.items():
             m=d.manifest
             self._views[id]={'id':id,'name':d.name,'state':'absent','source':'published' if all(p.url for p in d.parts) else 'local',
@@ -179,9 +180,11 @@ class PackageManager:
                 'description':('Fotoğrafa komutla nesne ekleme ve yeni görsel üretme.' if d.runtime=='mlx' else
                                'Türkçe komutları bu bilgisayarda İngilizceye çevirir.')}
 
+    def _bump(self):
+        self._version+=1;self.changes.notify()
     def _change(self,id,**values):
         with self._mutex:
-            self._views[id].update(values);self._version+=1
+            self._views[id].update(values);self._bump()
 
     def _definition(self,id):
         try:return self.catalog[id]
@@ -371,7 +374,7 @@ class PackageManager:
             except Timeout:
                 raise ModelManagerError('package_in_use','Model kullanımda; işlem bitmesini bekleyin.') from None
             self._lease_locks[id]=lock
-            self._views[id]['in_use']+=1;self._version+=1
+            self._views[id]['in_use']+=1;self._bump()
             return PackageReservation(self,id,target)
 
     async def close(self):
@@ -384,18 +387,23 @@ class PackageManager:
 
 class CombinedModelManager:
     """Keep the existing ONNX methods and merge only snapshots/lifecycle routing."""
-    def __init__(self,onnx,packages):self.onnx=onnx;self.packages=packages
+    def __init__(self,onnx,packages):
+        self.onnx=onnx;self.packages=packages
+        self.changes=ChangeSignal();onnx.changes=self.changes;packages.changes=self.changes
     def __getattr__(self,name):return getattr(self.onnx,name)
     def list_models(self):return {'models':self.onnx.list_models()['models']+self.packages.list_models()['models']}
     async def start(self):await self.packages.start();await self.onnx.start()
     async def close(self):await self.packages.close();await self.onnx.close()
-    async def events(self):
-        previous=None;ticks=0
+    async def events(self,heartbeat=15):
+        # Both managers bump one shared signal, so idle streams sleep until a real change.
+        previous=None
         while True:
+            seen=self.changes.version
             value=self.list_models()
-            if value!=previous:previous=value;ticks=0;yield value
-            elif ticks>=30:ticks=0;yield None
-            ticks+=1;await asyncio.sleep(.1)
+            if value!=previous:previous=value;yield value
+            else:yield None
+            await self.changes.wait(seen,heartbeat)
+            await asyncio.sleep(.05)
     async def _route(self,id,operation,*args):
         manager=self.packages if id in self.packages.catalog else self.onnx
         result=await getattr(manager,operation)(id,*args)

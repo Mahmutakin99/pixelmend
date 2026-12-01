@@ -1,4 +1,5 @@
 import type {AssetView,DesktopBridge,GenerationInfo,GenerativeRequest,JobSnapshot} from './bridge';
+import {watchJob} from './job-updates';
 export type GenerativeCandidate={asset:AssetView;info:GenerationInfo};
 export type GenerativeState={busy:boolean;phase:string;candidate?:GenerativeCandidate;error?:string;errorCode?:string};
 const phases:Record<string,string>={waiting_for_memory:'Belleğin rahatlaması bekleniyor…',validating_models:'Model doğrulanıyor…',preparing_edit:'Seçili alan hazırlanıyor…',preparing_prompt:'Komut hazırlanıyor…',translating:'Komut çevriliyor…',loading_image_model:'Görsel modeli yükleniyor…',generating:'Görsel üretiliyor…',compositing:'Sonuç birleştiriliyor…',releasing_resources:'Kaynaklar bırakılıyor…'};
@@ -43,9 +44,12 @@ export class GenerativeSession{
    const job=await this.bridge.startGenerativeJob({...request,seed});this.jobId=job.job_id;
    if(this.closed){await this.bridge.disposeGenerativeJob(job.job_id);this.jobId=undefined;return;}
    if(this.cancelRequested)await this.bridge.cancel(job.job_id);
+   const updates=watchJob(this.bridge,job.job_id);
+   try{
+   let current=await this.bridge.job(job.job_id);
    while(!this.closed){
-    const current=await this.bridge.job(job.job_id);if(this.closed)break;
-    this.update({phase:this.cancelRequested?'İptal bekleniyor…':generationPhase(current)});
+    const phase=this.cancelRequested?'İptal bekleniyor…':generationPhase(current);
+    if(phase!==this.state.phase)this.update({phase});
     if(this.cancelRequested&&['completed','failed','cancelled'].includes(current.status)){
      await this.bridge.disposeGenerativeJob(job.job_id);this.jobId=undefined;this.update({phase:'İşlem iptal edildi.'});break;
     }
@@ -60,8 +64,9 @@ export class GenerativeSession{
      if(current.status==='failed'){this.update({errorCode:current.error?.code});throw new Error(current.error?.message??'Üretim tamamlanamadı.');}
      this.update({phase:'İşlem iptal edildi.'});break;
     }
-    await new Promise(r=>setTimeout(r,150));
+    current=await updates.next();if(this.closed)break;
    }
+   }finally{updates.close();}
   }catch(error){
    if(this.jobId){await this.bridge.disposeGenerativeJob(this.jobId).catch(()=>{});this.jobId=undefined;}
    this.update({phase:this.state.phase==='Kontrol tamamlandı.'?'Kontrol tamamlandı.':'İşlem tamamlanamadı.',error:error instanceof Error?error.message:'İşlem tamamlanamadı.'});

@@ -151,3 +151,4 @@ def test_preflight_reports_real_model_block_and_never_calls_it_installable(tmp_p
             'target_width': 32, 'target_height': 32})
         assert missing.json()['reason']['code'] == 'model_absent'
         assert missing.json()['installation_available'] is True
+

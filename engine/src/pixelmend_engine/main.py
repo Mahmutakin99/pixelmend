@@ -210,7 +210,7 @@ def _probe_model(manifest, path):
                 if value.shape != (576, 576, 3):
                     raise ValueError('unexpected upscale output')
             elif manifest.model_id == 'lama':
-                adapter = LamaInpaint(model_path=path, providers=runtime_providers(provider, get_coreml_cache_dir() / manifest.revision))
+                adapter = LamaInpaint(model_path=path, providers=runtime_providers(provider, get_coreml_cache_dir() / manifest.revision), verified=True)
                 if not provider_is_active(adapter.session.get_providers(), provider):
                     raise ValueError('requested provider was not activated')
                 value = adapter.run(np.zeros((16, 16, 3), dtype=np.uint8), np.pad(np.full((2, 2), 255, np.uint8), 7))
