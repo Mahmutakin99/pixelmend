@@ -26,7 +26,7 @@ export interface DesktopBridge {
   openImage():Promise<AssetView|null>;continueResult(job:string,result:string):Promise<AssetView>;
   settings():Promise<Preferences>;setSettings(value:Preferences):Promise<void>;
   onAction(callback:(action:string)=>void):()=>void;
-  exportSource(id:string):Promise<string>;saveImage(payload:{assetId:string}):Promise<boolean>;
+  saveImage(payload:{assetId:string}):Promise<boolean>;
   renderAsset(payload:{assetId:string;paintStrokes:Stroke[]}):Promise<AssetView>;
   saveProject(document:EditorDocument|undefined,saveAs:boolean):Promise<boolean>;openProject():Promise<EditorDocument|null>;
 }

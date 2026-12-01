@@ -6,3 +6,14 @@
 .confirm-dialog{box-sizing:border-box;position:fixed;z-index:80;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 40px));min-height:0;padding:24px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:14px;background:var(--dialog-surface,#24282f);box-shadow:0 24px 70px rgba(0,0,0,.45)}
 .confirm-dialog h2{margin:0 0 8px;font-size:17px;letter-spacing:-.01em}.confirm-dialog p{margin:0;color:#aeb8c5;line-height:1.45}.confirm-dialog .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}.confirm-dialog .modal-actions button{flex:0 0 auto;min-width:auto;min-height:32px;padding:7px 12px}.confirm-dialog .modal-actions .primary{background:#0a84ff;border-color:#3b9cff;color:#fff}:root[data-theme=light] .confirm-dialog{--dialog-surface:#fff;color:#17191d;box-shadow:0 24px 70px rgba(26,39,54,.22)}:root[data-theme=light] .confirm-dialog p{color:#536171}@media(max-width:520px){.confirm-dialog .modal-actions{flex-wrap:wrap}}
 .settings-nav button.selected{color:#fff;background:#1d4e7d}:root[data-theme=light] .settings-nav button.selected{color:#102030;background:#d9ecff}
+:root{--surface:#252a31;--border:#3a424d}:root[data-theme=light]{--surface:#fff;--border:#b9c5d1}
+/* Light theme: the light button base outranks generic state rules, so restate pressed, hover and checked states. */
+:root[data-theme=light] button[aria-pressed=true]{background:#dcebff;border-color:#2f7fd8;color:#0b2a4a}
+:root[data-theme=light] button:hover:not(:disabled){background:#eef3f8;border-color:#8ea3b8}
+:root[data-theme=light] button[aria-pressed=true]:hover:not(:disabled){background:#cfe3ff;border-color:#2f7fd8}
+:root[data-theme=light] .method-option:has(input:checked){background:#e7f1ff;border-color:#3b8ee6}
+:root[data-theme=light] .method-option small{color:#4b5b6b}
+:root[data-theme=light] .segmented-control{background:#eef2f6;border-color:#c5d0db}
+:root[data-theme=light] .segmented-control button{background:transparent;border:0}
+:root[data-theme=light] .segmented-control button[aria-pressed=true]{background:#2f7fd8;color:#fff}
+:root[data-theme=light] .settings-nav button:hover{background:#eef3f8}

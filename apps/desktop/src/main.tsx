@@ -19,6 +19,7 @@ import { fitDimension, preserveDimensions, targetIsValid, type Dimensions } from
 import { resultNotice } from "./job-result";
 import { userError, type ErrorContext, type UserError } from "./errors";
 import { canvasCursor } from "./cursor-visibility";
+import { editsText } from "./text-focus";
 import { documentFingerprint, isDocumentDirty } from "./document-state";
 import { normalizePreferences } from "./preferences";
 import { Settings as PerformanceSettings } from "./Settings";
@@ -56,6 +57,9 @@ function previewStroke(stroke: Stroke, scale: number): Stroke {
   return {...stroke, size: stroke.size * scale, points: stroke.points.map(p => ({x:p.x * scale, y:p.y * scale}))};
 }
 function App() {
+  // Perf probes (e2e/perf.cjs) count renders only when they opt in; zero cost otherwise.
+  const perfProbe = (window as {__PIXELMEND_PERF__?: {renders: number}}).__PIXELMEND_PERF__;
+  if (perfProbe) perfProbe.renders++;
   const gen=useGenerative();
   const [generateOpen,setGenerateOpen]=useState(false),[compareOriginal,setCompareOriginal]=useState(false);
   const pendingGenerated=useRef(false);
@@ -190,12 +194,24 @@ function App() {
       setSettings(next);
       setZoomSensitivity(next.zoomSensitivity);
     });
-    return window.pixelmend.onAction((a: string) => {
+    const blockDrop = (event: DragEvent) => event.preventDefault();
+    window.addEventListener('dragover', blockDrop);
+    window.addEventListener('drop', blockDrop);
+    const stop = window.pixelmend.onAction((a: string) => {
+      if ((a === "undo" || a === "redo") && editsText(document.activeElement)) {
+        document.execCommand(a);
+        return;
+      }
       if (a === "undo" && !busyRef.current) setDoc((d) => d && undo(d));
       if (a === "redo" && !busyRef.current) setDoc((d) => d && redo(d));
       if (a === "request-close") closeRequest.current();
       if (a === "settings") setShowSettings(true);
     });
+    return () => {
+      stop();
+      window.removeEventListener('dragover', blockDrop);
+      window.removeEventListener('drop', blockDrop);
+    };
   }, []);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');

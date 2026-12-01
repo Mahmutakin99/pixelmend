@@ -15,6 +15,7 @@
     "test": "node --test electron/*.check.cjs && vitest run",
     "start": "electron .",
     "test:e2e": "node e2e/editor.cjs",
+    "test:perf": "node e2e/perf.cjs",
     "build:engine": "uv --directory ../../engine run pyinstaller --clean --noconfirm --distpath dist --workpath build pixelmend-engine.spec",
     "package": "node ../../tools/ci/make-test-kit.mjs && corepack pnpm build:engine && corepack pnpm build && electron-builder --publish never",
     "package:mac": "corepack pnpm package --mac dmg zip --arm64",

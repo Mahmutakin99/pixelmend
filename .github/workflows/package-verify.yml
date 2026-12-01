@@ -122,6 +122,8 @@ jobs:
           fi
           test -n "$app_path"
           PIXELMEND_CI_SMOKE=1 "$app_path/Contents/MacOS/PixelMend"
+          # Installed-size ceilings per component; see tools/ci/size-budget.json.
+          node ../../tools/ci/size-budget.mjs "$app_path" --platform macos-arm64
       - name: Smoke Linux package contents
         if: matrix.os == 'linux'
         shell: bash

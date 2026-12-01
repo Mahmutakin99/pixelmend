@@ -6,6 +6,7 @@
 *.pt
 *.pth
 engine/models_cache/
+engine/coreml-cache/
 **/models/downloaded/
 
 # --- Python (engine/) ---

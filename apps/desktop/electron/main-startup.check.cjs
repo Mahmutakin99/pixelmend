@@ -23,7 +23,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     quit: () => exits.push('quit'), exit: code => exits.push(code),
   });
   class BrowserWindow extends EventEmitter {
-    constructor() {super();this.webContents = new EventEmitter();Object.assign(this.webContents, {id:1,isDestroyed:()=>false,send(){}});windows.push(this);}
+    constructor() {super();this.webContents = new EventEmitter();Object.assign(this.webContents, {id:1,isDestroyed:()=>false,send(){},setWindowOpenHandler(handler){this.windowOpenHandler=handler;}});windows.push(this);}
     loadFile() {return Promise.resolve();}
     isDestroyed() {return false;}
   }
@@ -149,4 +149,12 @@ test('100 rendered export cycles leave only the document asset and remove dispos
   }
   await invoke('set-document-assets',{revision:2,assetIds:[]});assert.equal(assets.size,0);
  }finally{await fsp.rm(folder,{recursive:true,force:true});}
+});
+
+test('the editor window refuses navigation and new windows',async()=>{
+ const fixture=launch();fixture.port();fixture.release();await fixture.startup;
+ const contents=fixture.windows[0].webContents;let prevented=false;
+ contents.emit('will-navigate',{preventDefault(){prevented=true;}},'file:///Users/someone/photo.png');
+ assert.equal(prevented,true);
+ assert.equal(contents.windowOpenHandler({url:'https://example.com'}).action,'deny');
 });
