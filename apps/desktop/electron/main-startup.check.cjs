@@ -27,6 +27,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     loadFile() {return Promise.resolve();}
     isDestroyed() {return false;}
   }
+  const spawns = {count:0};
   const child = new EventEmitter();
   const stdin = Object.assign(new EventEmitter(), {written:'', write(value){this.written+=value;return true;}});
   Object.assign(child, {exitCode:null,signalCode:null,stdin,stdout:new EventEmitter(),stderr:new EventEmitter()});
@@ -37,7 +38,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
   const filename = path.join(__dirname,'main.cjs'), localRequire = createRequire(filename);
   const diagnosticHost={ready:async()=>{throw Object.assign(new Error('preparation timeout'),{name:'TimeoutError'});},
     failed:async()=>{failureRecorded=true;},report:{artifact(){}}};
-  const context = {require:name => name==='electron' ? electron : name==='child_process' ? {spawn:()=>child}
+  const context = {require:name => name==='electron' ? electron : name==='child_process' ? {spawn:()=>{spawns.count++;return child;}}
     : name==='fs'&&projectFixture ? {...fs,...projectFixture.fs} : name==='./diagnostic-host.cjs'&&diagnosticFailure ? {createDiagnosticHost:async()=>diagnosticHost} : localRequire(name),
     __dirname,Buffer,Response,FormData,Blob,AbortSignal,setTimeout,clearTimeout,console,
     process:{argv:diagnosticFailure?['--self-test','--self-test-auto']:[],env:smoke?{PIXELMEND_CI_SMOKE:'1'}:{},platform:'darwin',resourcesPath:'/app/resources'},
@@ -50,7 +51,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     }};
   vm.runInNewContext(fs.readFileSync(filename,'utf8'),context,{filename});
   const startup = readyCallback().catch(errors[0]);
-  return {app,windows,handlers,child,exits,startup,failed:()=>failureRecorded,release:()=>releaseHealth(),
+  return {app,windows,handlers,child,spawns,exits,startup,failed:()=>failureRecorded,release:()=>releaseHealth(),
     protocol:request=>protocolHandler(request),port:()=>child.stdout.emit('data',Buffer.from('{"port":12345}\n'))};
 }
 
@@ -164,4 +165,12 @@ test('the engine secret travels over stdin, never the environment',async()=>{
  const fixture=launch();fixture.port();fixture.release();await fixture.startup;
  const handshake=JSON.parse(fixture.child.stdin.written.split('\n')[0]);
  assert.match(handshake.token,/^[a-f0-9]{64}$/);
+});
+
+test('an engine crash after startup restarts it and tells the renderer',async()=>{
+ const fixture=launch();fixture.port();fixture.release();await fixture.startup;
+ const sent=[];fixture.windows[0].webContents.send=(channel,action)=>sent.push(action);
+ assert.equal(fixture.spawns.count,1);
+ fixture.child.emit('exit');
+ assert.equal(fixture.spawns.count,2);
 });

@@ -46,7 +46,9 @@ async function startEngine() {
   engine = spawn(executable, args, {env, stdio: ['pipe', 'pipe', 'pipe']});
   engine.stdin.on('error', () => {});
   engine.stdin.write(`${JSON.stringify({token})}\n`);
+  engineLog ??= require('./log.cjs').createLog(app.getPath('logs'), {secrets: () => [token]});
   engine.stderr.on('data', d => {
+    engineLog.write(d);
     if (diagnosticHost) {
       const previous = engine.diagnosticLog || '';
       engine.diagnosticLog = (previous + String(d).split(token).join('[REDACTED]')).slice(-64000);
@@ -62,8 +64,25 @@ async function startEngine() {
     engine.stdout.on('data',data);engine.once('error',failed);engine.once('exit',exited);
   });
   engine.stdout.resume();
+  const started = engine;
+  // A crash after startup must not leave every later request failing silently.
+  started.once('exit', () => {
+    if (started !== engine || shuttingDown || shutdownComplete || diagnosticHost || selfTest) return;
+    restartEngine();
+  });
   engine.port = JSON.parse(line).port;
   await engineApi('/health',{signal:AbortSignal.timeout(180000)});
+}
+let restarts = 0; let engineLog;
+function restartEngine() {
+  if (restarts >= 3) {
+    mainWindow?.webContents.send('pixelmend:action', 'engine-failed');
+    return;
+  }
+  restarts += 1;
+  engineReady = startEngine();
+  engineReady.then(() => mainWindow?.webContents.send('pixelmend:action', 'engine-restarted'),
+    error => { console.error(error); mainWindow?.webContents.send('pixelmend:action', 'engine-failed'); });
 }
 async function stopEngine() {
   const child = engine;
@@ -191,7 +210,10 @@ app.on('before-quit', event => {
     stopEngine().then(()=>{shutdownComplete=true;app.quit();}).catch(error=>{
       console.error(error);shuttingDown=false;
       // Native work may need longer than the initial grace period; never force-kill it.
-      engine?.once('exit',()=>{shutdownComplete=true;app.quit();});
+      // Never hang quit forever on stuck native work: terminate after a bounded grace period.
+      const child=engine;
+      const force=setTimeout(()=>{if(child&&child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');},10000);
+      child?.once('exit',()=>{clearTimeout(force);shutdownComplete=true;app.quit();});
     });
   }
 });

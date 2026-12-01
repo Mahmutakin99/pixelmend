@@ -206,6 +206,14 @@ function App() {
       if (a === "redo" && !busyRef.current) setDoc((d) => d && redo(d));
       if (a === "request-close") closeRequest.current();
       if (a === "settings") setShowSettings(true);
+      if (a === "engine-restarted" || a === "engine-failed") {
+        // Engine-held pixels are gone after a crash; return to a clean state instead of failing later.
+        setJob(null); setPreview(null); locked.current = false;
+        setDoc(undefined); savedFingerprint.current = null;
+        setError(a === "engine-restarted"
+          ? {title: 'İşlem motoru yeniden başlatıldı', message: 'Beklenmedik bir hata nedeniyle açık görsel kapatıldı. Görseli veya projeyi yeniden açarak devam edin.'}
+          : {title: 'İşlem motoru başlatılamadı', message: 'PixelMend’i kapatıp yeniden açın. Sorun sürerse Ayarlar → Hakkında bölümündeki tanılama aracını kullanın.'});
+      }
     });
     return () => {
       stop();
