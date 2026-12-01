@@ -355,7 +355,7 @@
     {
       "id": "opus-mt-tc-big-tr-en-f16",
       "name": "Türkçe komut çevirisi — OPUS-MT",
-      "runtime": "torch-cpu",
+      "runtime": "ctranslate2",
       "operations": [
         "translate"
       ],

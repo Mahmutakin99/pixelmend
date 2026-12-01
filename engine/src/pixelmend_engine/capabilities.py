@@ -53,7 +53,7 @@ def generative_capabilities(total_ram_bytes: int, runtime_installed: bool) -> di
     return {'platform_supported': platform.system() == 'Darwin' and platform.machine() == 'arm64'
             and major >= 15 and total_ram_bytes >= 16*1024**3,
             'runtime_installed': runtime_installed, 'minimum_ram_bytes': 16*1024**3,
-            'minimum_macos_major': 15, 'runtime': 'mlx', 'translation_runtime': 'torch-cpu',
+            'minimum_macos_major': 15, 'runtime': 'mlx', 'translation_runtime': 'ctranslate2',
             'accepted_profiles': []}
 
 

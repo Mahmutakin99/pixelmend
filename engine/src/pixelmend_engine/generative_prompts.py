@@ -34,9 +34,9 @@ def validate_translated_prompt(value,source):
 
 
 class PromptPreparer:
-    def __init__(self,owner,*,max_entries=128):
+    def __init__(self,owner,*,max_entries=128,translator=None):
         if type(max_entries) is not int or max_entries<1:raise ValueError('invalid cache bound')
-        self.owner=owner;self.max_entries=max_entries;self._cache=OrderedDict();self._mutex=threading.Lock()
+        self.owner=owner;self.translator=translator;self.max_entries=max_entries;self._cache=OrderedDict();self._mutex=threading.Lock()
 
     def clear(self):
         with self._mutex:self._cache.clear()
@@ -55,8 +55,15 @@ class PromptPreparer:
             english=self._cache.pop(key,None)
             if english is not None:self._cache[key]=english
         if english is not None:return PreparedPrompt(source,english,language,True,time.monotonic()-started)
-        result=self.owner.run({'operation':'translate','model_dir':str(model_dir),'prompt':source},
-                              cancel,on_event,timeout=30)
+        if self.translator is not None:
+            # Resident CTranslate2 model in this process: no child launch, no PyTorch.
+            from .translator import TranslationError
+            on_event({'event':'stage','stage':'translating'})
+            try:result=self.translator.translate(model_dir,revision,source)
+            except TranslationError as error:raise RuntimeErrorCode(error.code) from None
+        else:
+            result=self.owner.run({'operation':'translate','model_dir':str(model_dir),'prompt':source},
+                                  cancel,on_event,timeout=30)
         if cancel.is_set():raise InterruptedError()
         english=validate_translated_prompt(result.get('english'),source)
         with self._mutex:

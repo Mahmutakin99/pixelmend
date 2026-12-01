@@ -80,12 +80,12 @@ class GenerativeRequest:
 
 
 class GenerativeService:
-    def __init__(self,assets,packages,owner,*,session_parent,host_provider=None):
+    def __init__(self,assets,packages,owner,*,session_parent,host_provider=None,translator=None):
         self.assets=assets;self.packages=packages;self.owner=owner
         self.session_parent=session_parent;self.host_provider=host_provider or self._host
         self._hardware_class=None
         self.memory_gate=MemoryGate(lambda:self.host_provider())
-        self.prompts=PromptPreparer(owner)
+        self.prompts=PromptPreparer(owner,translator=translator)
 
     def _host(self):
         memory=psutil.virtual_memory();executable=self.owner.executable

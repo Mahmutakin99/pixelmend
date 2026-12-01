@@ -20,13 +20,14 @@ a = Analysis(
         'mlx._reprlib_fix',
         'mlx.__array_api_info',
         'transformers.models.qwen2.tokenization_qwen2',
-        'transformers.models.marian.modeling_marian',
-        'transformers.models.marian.tokenization_marian',
     ]),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # Translation moved to the engine (CTranslate2). FLUX.2 Klein loads converted MLX
+    # weights, so PyTorch, OpenCV and Matplotlib are dead weight (~590 MB).
+    excludes=['torch', 'torchvision', 'torchaudio', 'cv2', 'matplotlib', 'scipy', 'pandas',
+              'transformers.models.marian'],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

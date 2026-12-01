@@ -1,6 +1,8 @@
 """Expose the loopback-only PixelMend sidecar HTTP boundary."""
 
 from io import BytesIO
+from pathlib import Path
+import tempfile
 import re
 from contextlib import asynccontextmanager
 from starlette.concurrency import run_in_threadpool
@@ -31,10 +33,18 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
     assets = AssetStore()
     coordinator = ComputeCoordinator()
     runtime = RuntimeOwner(get_generative_runtime())
-    packages = PackageManager(get_generative_models_dir(), prober=runtime.probe, coordinator=coordinator)
+    from .translator import PromptTranslator
+    translator = PromptTranslator(Path(tempfile.gettempdir()) / 'PixelMend' / 'translation')
+
+    def probe_package(definition, model_dir, cancel):
+        # Translation needs no Metal runtime: probe it in-process on any platform.
+        if definition.runtime == 'ctranslate2':
+            return translator.probe(model_dir, definition.manifest.revision)
+        return runtime.probe(definition, model_dir, cancel)
+    packages = PackageManager(get_generative_models_dir(), prober=probe_package, coordinator=coordinator)
     manager = CombinedModelManager(ModelManager(get_models_dir(), prober=_probe_model, coordinator=coordinator), packages)
     session_dir = None
-    generative = GenerativeService(assets, packages, runtime, session_parent=lambda: session_dir)
+    generative = GenerativeService(assets, packages, runtime, session_parent=lambda: session_dir, translator=translator)
     queue = JobQueue(assets, model_manager=manager, coordinator=coordinator, generative_service=generative)
     packages.before_probe = queue.adapter_cache.close
 

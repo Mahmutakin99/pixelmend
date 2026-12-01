@@ -26,7 +26,7 @@ def payload(**overrides):
 def fixtures(tmp_path):
     coordinator=ComputeCoordinator();catalog=[]
     for id,runtime,operations in [(IMAGE_PACKAGE,'mlx',('text_edit','text_to_image')),
-                                  (TRANSLATION_PACKAGE,'torch-cpu',('translate',))]:
+                                  (TRANSLATION_PACKAGE,'ctranslate2',('translate',))]:
         file=ModelPackageFile('model.safetensors',1,hashlib.sha256(b'x').hexdigest())
         manifest=ModelPackageManifest(id,'a'*40,'Apache-2.0','https://example.test',(file,))
         profiles=tuple({'profile':p,'hardware_class':'Mac16,10','working_memory_bytes':4*GIB} for p in ['low-resource','balanced']) if runtime=='mlx' else ()

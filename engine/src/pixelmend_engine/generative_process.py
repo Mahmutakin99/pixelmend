@@ -245,11 +245,9 @@ class RuntimeOwner:
         gate.wait(cancel,lambda _:None)
         if cancel.is_set():raise InterruptedError()
         request={'operation':'probe','model_dir':str(model_dir),
-                 'model_kind':'translation' if definition.runtime=='torch-cpu' else 'image'}
+                 'model_kind':'image'}
         result=self.run(request,cancel,lambda _:None,timeout=30)
         if result.get('metal') is not True or result.get('gpu_result')!=[2,4,6]:
-            raise RuntimeErrorCode('output_invalid')
-        if definition.runtime=='torch-cpu' and not result.get('translation_model_loaded'):
             raise RuntimeErrorCode('output_invalid')
         if definition.runtime=='mlx' and not result.get('image_model_loaded'):
             raise RuntimeErrorCode('output_invalid')

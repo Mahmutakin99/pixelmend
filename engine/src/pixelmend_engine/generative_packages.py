@@ -64,7 +64,7 @@ class PackageDefinition:
     probe_memory: tuple[dict, ...] = ()
 
     def __post_init__(self):
-        if self.runtime not in {'mlx', 'torch-cpu'} or not self.operations:
+        if self.runtime not in {'mlx', 'ctranslate2'} or not self.operations:
             raise ValueError('invalid package runtime')
         if len(self.source_revision) != 40 or any(c not in '0123456789abcdef' for c in self.source_revision):
             raise ValueError('invalid source revision')

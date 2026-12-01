@@ -1,18 +1,22 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_data_files
 from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_dynamic_libs
 
 datas = []
 hiddenimports = []
 datas += collect_data_files('onnxruntime')
 datas += collect_data_files('pixelmend_engine', includes=['diagnostic_fixtures/*', 'generative_catalog.json'])
 hiddenimports += collect_submodules('onnxruntime')
+# Prompt translation (CTranslate2 + SentencePiece) runs inside the engine.
+binaries = collect_dynamic_libs('ctranslate2')
+hiddenimports += ['ctranslate2', 'ctranslate2.specs', 'sentencepiece']
 
 
 a = Analysis(
     ['src/pixelmend_engine/__main__.py'],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -33,7 +37,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -46,7 +50,7 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name='pixelmend-engine',
 )

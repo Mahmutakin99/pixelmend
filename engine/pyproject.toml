@@ -17,6 +17,8 @@ dependencies = [
     "psutil>=7,<8",
     "python-multipart>=0.0.20,<1",
     "uvicorn>=0.34,<1",
+    "ctranslate2==4.9.1",
+    "sentencepiece>=0.2,<1",
 ]
 
 [dependency-groups]

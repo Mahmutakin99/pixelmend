@@ -89,45 +89,6 @@ class ContractTests(unittest.TestCase):
         self.assertFalse(tokenizer.assert_tokens['truncation'])
         self.assertTrue(tokenizer.assert_tokens['add_special_tokens'])
 
-    @unittest.skipUnless(os.environ.get('PIXELMEND_TEST_GENERATIVE_EXECUTABLE')
-                         and os.environ.get('PIXELMEND_TEST_TRANSLATION_MODEL'),
-                         'explicit packaged translation acceptance')
-    def test_packaged_translation_has_one_result_and_no_helper_protocol_errors(self):
-        result = subprocess.run(
-            [os.environ['PIXELMEND_TEST_GENERATIVE_EXECUTABLE']],
-            input=json.dumps({'operation': 'translate',
-                              'model_dir': os.environ['PIXELMEND_TEST_TRANSLATION_MODEL'],
-                              'prompt': 'Bir kedi ekle.'}) + '\n',
-            text=True, capture_output=True, timeout=45,
-        )
-        self.assertEqual(result.returncode, 0)
-        events = [json.loads(line) for line in result.stdout.splitlines()]
-        self.assertEqual([event['event'] for event in events], ['stage', 'result'])
-        self.assertEqual(events[-1]['english'], 'Add a cat.')
-        self.assertEqual(result.stderr, '')
-
-    def test_translation_rejects_truncated_or_echoed_output(self):
-        self.assertTrue(hasattr(runtime, 'validate_translation_completion'))
-        self.assertEqual(runtime.validate_translation_completion(
-            [42, 0], 0, 'Add a cat.', 'Bir kedi ekle.'), 'Add a cat.')
-        for ids, text in [([42, 17], 'Add'), ([0], ''),
-                          ([42, 0], 'Bir kedi ekle.'),
-                          ([42, 0], '<think>cat</think>')]:
-            with self.assertRaises(ValueError):
-                runtime.validate_translation_completion(ids, 0, text, 'Bir kedi ekle.')
-
-    def test_translation_source_tokens_are_never_silently_cut(self):
-        self.assertTrue(hasattr(runtime, 'validate_translation_token_count'))
-        runtime.validate_translation_token_count(512, 512)
-        with self.assertRaisesRegex(ValueError, 'prompt_token_limit'):
-            runtime.validate_translation_token_count(513, 512)
-
-    def test_translated_text_uses_token_limit_not_user_character_limit(self):
-        translated = 'An orange cat sitting on the couch. ' * 30
-        self.assertGreater(len(translated), 1000)
-        self.assertEqual(runtime.parse_translation(json.dumps({'english': translated})),
-                         translated.strip())
-
     def test_prompt_limit_counts_unicode(self):
         self.assertEqual(runtime.validate_prompt('  yağmur  '), 'yağmur')
         self.assertEqual(len(runtime.validate_prompt('ğ' * 1000)), 1000)
@@ -135,17 +96,6 @@ class ContractTests(unittest.TestCase):
             with self.subTest(value=type(value)):
                 with self.assertRaises(ValueError):
                     runtime.validate_prompt(value)
-
-    def test_strict_translation_envelope(self):
-        self.assertEqual(runtime.parse_translation('{"english":"Add two white cats."}'),
-                         'Add two white cats.')
-        for value in ['<think>reason</think>cat', 'Here is the translation: cat',
-                      '{"english":""}', '{"english":"cat","reason":"extra"}',
-                      '{"english":"cat"} trailing', '{"english":17}',
-                      '{"english":"<think>cat</think>"}', '{"english":"cat","english":"dog"}']:
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    runtime.parse_translation(value)
 
     def test_bounded_one_line_request(self):
         import io

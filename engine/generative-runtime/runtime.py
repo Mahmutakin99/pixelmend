@@ -43,46 +43,6 @@ def _unique_object(pairs):
     return result
 
 
-def parse_translation(value):
-    try:
-        result = json.loads(value, object_pairs_hook=_unique_object)
-    except (TypeError, json.JSONDecodeError) as error:
-        raise ValueError('invalid_translation') from error
-    if not isinstance(result, dict) or set(result) != {'english'}:
-        raise ValueError('invalid_translation')
-    english = validate_prepared_prompt(result['english'])
-    if '<' in english or '>' in english or '\n' in english:
-        raise ValueError('invalid_translation')
-    return english
-
-
-def validate_translation_token_count(count, limit):
-    if count > limit:
-        raise ValueError('prompt_token_limit')
-
-
-def validate_translation_completion(token_ids, eos_token_id, decoded, source):
-    if not token_ids or token_ids[-1] != eos_token_id:
-        raise ValueError('invalid_translation')
-    english = parse_translation(json.dumps({'english': decoded}))
-    if english.casefold() == source.strip().casefold():
-        raise ValueError('invalid_translation')
-    return english
-
-
-def load_translator(model_dir):
-    import torch
-    from transformers import MarianMTModel, MarianTokenizer
-
-    # This small encoder-decoder uses CPU deliberately; image generation stays on MLX.
-    torch.set_num_threads(4)
-    path = local_model(model_dir)
-    tokenizer = MarianTokenizer.from_pretrained(path, local_files_only=True)
-    model = MarianMTModel.from_pretrained(path, local_files_only=True,
-                                         use_safetensors=True, dtype=torch.float32).eval()
-    return model, tokenizer
-
-
 def read_request(stream):
     line = stream.readline(MAX_LINE + 1)
     if len(line) > MAX_LINE or not line.endswith(b'\n'):
@@ -206,26 +166,6 @@ def deadline(seconds):
         signal.signal(signal.SIGALRM, previous)
 
 
-def translate(request):
-    prompt = validate_prompt(request.get('prompt'))
-    with deadline(30):
-        import torch
-        model, tokenizer = load_translator(request.get('model_dir'))
-        emit({'event': 'stage', 'stage': 'translating'})
-        tokens = tokenizer(prompt, return_tensors='pt', truncation=False)
-        validate_translation_token_count(tokens['input_ids'].shape[-1],
-                                         model.config.max_position_embeddings)
-        with torch.inference_mode():
-            result = model.generate(**tokens, num_beams=4, do_sample=False,
-                                    max_new_tokens=min(512, model.config.max_position_embeddings - 1),
-                                    # Do not force an EOS at the length cap: that hides truncation.
-                                    forced_eos_token_id=None)
-        english = validate_translation_completion(result[0].tolist(), model.config.eos_token_id,
-                                                   tokenizer.decode(result[0], skip_special_tokens=True),
-                                                   prompt)
-        return {'english': english, 'translation_runtime': 'torch-cpu'}
-
-
 def configure_memory_saving(model):
     # One seed per owned child. Native callbacks release encoders after embedding
     # and transformer before decode. Klein's VAE opts out of implicit tiling:
@@ -305,7 +245,7 @@ def main():
     try:
         request = read_request(sys.stdin.buffer)
         operation = request.get('operation')
-        if operation not in {'probe', 'translate', 'generate', 'edit'}:
+        if operation not in {'probe', 'generate', 'edit'}:
             raise ValueError('invalid_operation')
         threading.Thread(target=watch_cancellation, daemon=True).start()
         mx = check_runtime()
@@ -316,17 +256,15 @@ def main():
                 mx.eval(values)
                 result = {'versions': VERSIONS, 'metal': True, 'gpu_result': values.tolist()}
                 if 'model_dir' in request:
-                    if request.get('model_kind', 'translation') == 'translation':
-                        model, tokenizer = load_translator(request['model_dir'])
-                        result['translation_model_loaded'] = True
-                    elif request['model_kind'] == 'image':
+                    # Prompt translation runs in the engine on CTranslate2; this runtime is image-only.
+                    if request.get('model_kind') == 'image':
                         from sequential_klein import probe_klein_loading
                         probe_klein_loading(local_model(request['model_dir']))
                         result['image_model_loaded'] = True
                     else:
                         raise ValueError('invalid_request')
             else:
-                result = translate(request) if operation == 'translate' else generate(request)
+                result = generate(request)
         result.update(event='result', versions=VERSIONS, elapsed_seconds=time.monotonic() - started,
                       mlx_peak_bytes=mx.get_peak_memory())
         if operation in {'generate', 'edit'}:

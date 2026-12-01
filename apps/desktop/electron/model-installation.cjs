@@ -1,7 +1,7 @@
 const {setTimeout:delay}=require('node:timers/promises');
 const {classifyError}=require('./diagnostic-runner.cjs');
 const pending=new Set(['waiting','downloading','installing','verifying','probing','cancelling','deleting']);
-const generative=model=>['mlx','torch-cpu'].includes(model.runtime);
+const generative=model=>['mlx','ctranslate2'].includes(model.runtime);
 const installationComplete=model=>generative(model)?model.state==='installed'&&model.verified_manifest===true:model.state==='ready';
 const needsInstallation=model=>model.published&&!installationComplete(model);
 async function installModel({model,api,signal,record,onProgress,setActive,now=Date.now,sleep=delay,timeoutMs=60*60*1000}){
