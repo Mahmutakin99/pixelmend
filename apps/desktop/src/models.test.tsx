@@ -44,7 +44,7 @@ describe('model availability and performance facts',()=>{
   });
   it('uses an Apple-style section navigation instead of a technical modal',()=>{
     const html=renderToStaticMarkup(<Settings value={{language:'tr',theme:'system'}} close={()=>{}} set={()=>{}} models={[model]} capabilities={undefined} refresh={()=>{}} error=""/>);
-    expect(html).not.toContain('value="en"');
+    expect(html).toContain('value="en"'); // English is offered alongside Turkish.
     expect(html).toContain('Genel');
     expect(html).toContain('Performans');
     expect(html).toContain('Tuval ve araçlar');

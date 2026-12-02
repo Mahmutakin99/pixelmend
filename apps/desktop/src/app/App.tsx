@@ -19,14 +19,8 @@ function useShortcuts(editor: Editor, viewport: React.RefObject<ViewportHandle |
       const e = latest.current;
       if (editsText(event.target as Element) || document.querySelector('dialog[open]')) return;
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === 'o') { event.preventDefault(); if (!e.blocked) void e.openImage(); return; }
-      if (mod && event.key.toLowerCase() === 's' && e.doc) { event.preventDefault(); if (!e.blocked) void e.saveProject(); return; }
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'e' && e.doc) { event.preventDefault(); if (!e.blocked) e.setShowExport(true); return; }
+      // ⌘O, ⌘S, ⇧⌘E and zoom shortcuts are menu accelerators (menu.cjs).
       if (!e.doc) return;
-      if (mod && event.key === '0') { event.preventDefault(); viewport.current?.fit(); return; }
-      if (mod && event.key === '1') { event.preventDefault(); viewport.current?.actualPixels(); return; }
-      if (mod && (event.key === '=' || event.key === '+')) { event.preventDefault(); viewport.current?.zoomBy(1.25); return; }
-      if (mod && event.key === '-') { event.preventDefault(); viewport.current?.zoomBy(1 / 1.25); return; }
       if (mod || event.altKey) return;
       const previewing = !!e.preview || e.hasCandidate;
       if (previewing) {
@@ -62,6 +56,17 @@ function Workspace({editor}: {editor: Editor}) {
   const viewport = useRef<ViewportHandle>(null);
   const camera = useRef(new CameraStore()).current;
   useShortcuts(editor, viewport);
+  useEffect(() => {
+    const zoom = (event: Event) => {
+      const kind = (event as CustomEvent<string>).detail;
+      if (kind === 'in') viewport.current?.zoomBy(1.25);
+      if (kind === 'out') viewport.current?.zoomBy(1 / 1.25);
+      if (kind === 'fit') viewport.current?.fit();
+      if (kind === 'actual') viewport.current?.actualPixels();
+    };
+    window.addEventListener('pixelmend-zoom', zoom);
+    return () => window.removeEventListener('pixelmend-zoom', zoom);
+  }, []);
   const present = editor.present!;
   // Split 1 means "show the original" (the text-edit checkbox); 0..1 is the draggable compare.
   const showOriginal = editor.compareSplit === 1;

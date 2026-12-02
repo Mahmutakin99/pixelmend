@@ -73,7 +73,7 @@ async function startEngine() {
   engine.port = JSON.parse(line).port;
   await engineApi('/health',{signal:AbortSignal.timeout(180000)});
 }
-let restarts = 0; let engineLog;
+let restarts = 0; let engineLog; let refreshMenu;
 function restartEngine() {
   if (restarts >= 3) {
     mainWindow?.webContents.send('pixelmend:action', 'engine-failed');
@@ -183,7 +183,7 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  });
  dataIpc.handle('pixelmend:render-asset', async (event, payload) => { authorized(event);if(!payload||!Array.isArray(payload.paintStrokes))throw new Error('project_invalid');const release=ownership.pin([payload.assetId]);try{return await adoptAsset(await (await api(`/assets/${payload.assetId}/rendered`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paint_strokes:payload.paintStrokes})})).json());}finally{await release();} });
  ipcMain.handle('pixelmend:confirm-close',event=>{if(event.sender!==mainWindow.webContents)throw new Error('Geçersiz pencere');allowClose=true;app.quit();});
- dataIpc.handle('pixelmend:settings', () => readSettings()); dataIpc.handle('pixelmend:set-settings', (_e, value) => writeAtomic(settingsPath(), JSON.stringify({...defaults,...value})));
+ dataIpc.handle('pixelmend:settings', () => readSettings()); dataIpc.handle('pixelmend:set-settings', (_e, value) => {writeAtomic(settingsPath(), JSON.stringify({...defaults,...value}));refreshMenu?.();});
  dataIpc.handle('pixelmend:save-project', async (event, document, saveAs) => {
   authorized(event);if(!validDocument(document))throw new Error('project_invalid');
   const release=ownership.pin(photosOf(document).map(p=>p.id));
@@ -207,22 +207,23 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
   authorized(event);const chosen=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PixelMend proje',extensions:['pixelmend']}]});if(chosen.canceled)return null;
   return openProjectFile(chosen.filePaths[0]);
  });
- // Drag and drop: only absolute paths to regular files with an allowed extension.
- dataIpc.handle('pixelmend:import-dropped', async (event, file) => {
-  authorized(event);
+ const importPath=async file=>{
   if(typeof file!=='string'||!path.isAbsolute(file))throw new Error('import_invalid');
   const info=fs.statSync(file);if(!info.isFile())throw new Error('import_invalid');
   const extension=path.extname(file).slice(1).toLowerCase();
   if(extension==='pixelmend')return {kind:'project',document:await openProjectFile(file)};
   if(!IMAGE_EXTENSIONS.includes(extension))throw new Error('unsupported_format');
   return {kind:'image',asset:await importImageFile(file)};
- });
- const sendAction=action=>()=>mainWindow?.webContents.send('pixelmend:action',action);
-  // Undo/redo stay app actions so the renderer can route them to a focused text field or the document.
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-   {label:'PixelMend',submenu:[{role:'about',label:'PixelMend Hakkında'},{type:'separator'},{label:'Ayarlar…',accelerator:'CmdOrCtrl+,',click:sendAction('settings')},{type:'separator'},{role:'hide',label:'PixelMend’i Gizle'},{role:'hideOthers',label:'Diğerlerini Gizle'},{role:'unhide',label:'Tümünü Göster'},{type:'separator'},{role:'quit',label:'PixelMend’den Çık'}]},
-   {label:'Düzen',submenu:[{label:'Geri al',accelerator:'CmdOrCtrl+Z',click:sendAction('undo')},{label:'Yinele',accelerator:'Shift+CmdOrCtrl+Z',click:sendAction('redo')},{type:'separator'},{role:'cut',label:'Kes'},{role:'copy',label:'Kopyala'},{role:'paste',label:'Yapıştır'},{role:'selectAll',label:'Tümünü Seç'}]},
-   {label:'Pencere',role:'windowMenu',submenu:[{role:'minimize',label:'Küçült'},{role:'zoom',label:'Yakınlaştır'},{type:'separator'},{role:'front',label:'Tümünü Öne Getir'}]}]));
+ };
+ // Drag and drop: only absolute paths to regular files with an allowed extension.
+ dataIpc.handle('pixelmend:import-dropped', async (event, file) => {authorized(event);return importPath(file);});
+ dataIpc.handle('pixelmend:open-pending', async event => {authorized(event);const file=pendingOpens.shift();return file?importPath(file):null;});
+ ipcMain.on('pixelmend:document-state',(event,value)=>{if(event.sender!==mainWindow?.webContents)return;
+  mainWindow.setDocumentEdited?.(!!value?.dirty);mainWindow.setRepresentedFilename?.(value?.open&&projectFile?projectFile:'');});
+ ipcMain.on('pixelmend:progress',(event,value)=>{if(event.sender!==mainWindow?.webContents)return;
+  mainWindow.setProgressBar(typeof value==='number'&&value>=0?(value>1?2:value):-1);/* >1 = indeterminate */});
+ refreshMenu=()=>{const {buildMenu,menuLanguage}=require('./menu.cjs');Menu.setApplicationMenu(buildMenu({Menu,language:menuLanguage(readSettings().language,app.getLocale?.()),send:action=>mainWindow?.webContents.send('pixelmend:action',action)}));};
+  refreshMenu();
  await engineReady;
  if(shuttingDown || shutdownComplete || window.isDestroyed()) return;
  if (selfTest) await diagnosticHost.ready({api,editorWindow:window,stopEngine:async()=>{
@@ -249,6 +250,11 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
    else{dialog.showErrorBox('PixelMend başlatılamadı',String(error.message));app.exit(1);}
  });
 app.on('window-all-closed',()=>app.quit());
+// Finder "Open With", Dock drops and double-clicked .pixelmend files arrive here, possibly before the window exists.
+const pendingOpens=[];
+app.on('open-file',(event,file)=>{event.preventDefault();pendingOpens.push(file);mainWindow?.webContents.send('pixelmend:action','open-requested');});
+app.on('second-instance',(_event,argv)=>{if(!mainWindow||mainWindow.isDestroyed())return;if(mainWindow.isMinimized())mainWindow.restore();mainWindow.focus();
+  for(const value of argv.slice(1))if(path.isAbsolute(value)&&fs.existsSync(value)){pendingOpens.push(value);mainWindow.webContents.send('pixelmend:action','open-requested');}});
 // Do not stop the engine until the renderer has resolved unsaved changes.
 app.on('before-quit', event => {
   if (!allowClose && mainWindow && !mainWindow.isDestroyed()) {

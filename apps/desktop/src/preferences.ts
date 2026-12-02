@@ -19,6 +19,7 @@ export function normalizePreferences(value: Partial<PixelMendPreferences>): Pixe
   return {
     ...defaults,
     ...value,
+    language: ['system', 'tr', 'en'].includes(value.language || '') ? value.language! : defaults.language,
     zoomSensitivity: Number.isFinite(zoom) ? Math.max(.5, Math.min(4, zoom)) : defaults.zoomSensitivity,
     removeModelTier: ['fast', 'balanced'].includes(value.removeModelTier || '') ? value.removeModelTier! : defaults.removeModelTier,
     upscaleModelTier: ['fast', 'balanced'].includes(value.upscaleModelTier || '') ? value.upscaleModelTier! : defaults.upscaleModelTier,

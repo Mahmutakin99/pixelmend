@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld('pixelmend', {
     return () => { jobListeners.delete(callback); if (!jobListeners.size) ipcRenderer.send('pixelmend:jobs-unsubscribe'); };
   },
   openImage: () => ipcRenderer.invoke('pixelmend:open-image'),
+  openPending: () => ipcRenderer.invoke('pixelmend:open-pending'),
+  documentState: value => ipcRenderer.send('pixelmend:document-state', value),
+  progress: value => ipcRenderer.send('pixelmend:progress', value),
   importDropped: file => ipcRenderer.invoke('pixelmend:import-dropped', webUtils.getPathForFile(file)),
   startJob: payload => ipcRenderer.invoke('pixelmend:start-job', payload), job: id => ipcRenderer.invoke('pixelmend:job', id),
   cancel: id => ipcRenderer.invoke('pixelmend:cancel', id),

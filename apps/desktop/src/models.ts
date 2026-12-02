@@ -1,3 +1,4 @@
+import {t} from './i18n';
 export type ModelAction = 'install-local'|'install'|'cancel'|'retry'|'probe'|'delete';
 export type ModelView = {
   source?:'local'|'published';verified_manifest?:boolean;id:string;name:string;state:string;published:boolean;size_bytes:number|null;
@@ -27,7 +28,7 @@ export const selectableModels = (models: ModelView[]) => models.filter(model => 
 // Availability is determined by an actual model probe, never by host RAM or provider presence.
 export const aiReady = (model:ModelView|undefined) => model?.state === 'ready' && model.probe?.status === 'passed';
 export const isModelPreparing = (model:ModelView|undefined) => !!model && ['waiting','verifying','probing'].includes(model.state);
-export const modelAvailability = (model:ModelView|undefined) => isModelPreparing(model) ? 'hazırlanıyor' : aiReady(model) ? 'hazır' : 'kurulum/sınama gerekli';
+export const modelAvailability = (model:ModelView|undefined) => isModelPreparing(model) ? t('models.availability.preparing') : aiReady(model) ? t('models.availability.ready') : t('models.availability.setup');
 export function allowedActions(model:ModelView):ModelAction[] {
   if (!(model.verified_manifest ?? model.published) || model.in_use) return [];
   if (['waiting','cancelling','deleting'].includes(model.state)) return [];

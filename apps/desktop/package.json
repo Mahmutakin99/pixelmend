@@ -63,6 +63,21 @@
         "to": "engine"
       }
     ],
+    "fileAssociations": [
+      {
+        "ext": "pixelmend",
+        "name": "PixelMend Project",
+        "description": "PixelMend Project",
+        "role": "Editor",
+        "rank": "Owner"
+      },
+      {
+        "ext": ["png", "jpg", "jpeg", "heic", "heif", "avif", "webp", "tif", "tiff"],
+        "name": "Image",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
     "mac": {
       "icon": "build/icon.icns",
       "extraFiles": [

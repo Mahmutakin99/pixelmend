@@ -158,6 +158,19 @@ export function useEditor() {
     } catch (cause) { report('open', cause); }
   };
 
+  // Files opened from Finder or the Dock; only replace a document that has no unsaved work.
+  const openPending = async () => {
+    if (blocked) return;
+    if (docRef.current && isDocumentDirty(docRef.current, savedFingerprint.current)) { notify(t('notice.saveBeforeDrop'), 'warning'); return; }
+    try {
+      const result = await window.pixelmend.openPending();
+      if (!result) return;
+      if (result.kind === 'project') openDocument(parseDocument(result.document), true);
+      else { openDocument(createDocument(asBlob(result.asset)), true); notify(t('notice.opened', {width: result.asset.width, height: result.asset.height})); }
+    } catch (cause) { report('open', cause); }
+  };
+  useEffect(() => { void openPending(); }, []);
+
   const setMode = (next: Mode) => {
     setModeState(next);
     if (next === 'remove' || next === 'text_edit') setSelectTool('select');
@@ -363,14 +376,24 @@ export function useEditor() {
   };
 
   // App menu actions from main.
-  const actions = useRef({doUndo, doRedo});
-  actions.current = {doUndo, doRedo};
+  const exportImage = () => { if (docRef.current && !blocked) setShowExport(true); };
+  const guarded = <T extends unknown[]>(fn: (...args: T) => unknown) => (...args: T) => { if (!blocked) void fn(...args); };
+  const actions = useRef({doUndo, doRedo, openImage: guarded(openImage), openProject: guarded(openProject), saveProject: guarded(() => docRef.current && saveProject()), exportImage, openPending});
+  actions.current = {doUndo, doRedo, openImage: guarded(openImage), openProject: guarded(openProject), saveProject: guarded(() => docRef.current && saveProject()), exportImage, openPending};
   useEffect(() => window.pixelmend.onAction(action => {
     if ((action === 'undo' || action === 'redo') && editsText(document.activeElement)) { document.execCommand(action); return; }
     if (action === 'undo') actions.current.doUndo();
     if (action === 'redo') actions.current.doRedo();
     if (action === 'request-close') requestClose.current();
     if (action === 'settings') setShowSettings(true);
+    const current = actions.current;
+    if (action === 'open-image') void current.openImage();
+    if (action === 'open-project') void current.openProject();
+    if (action === 'save-project') void current.saveProject();
+    if (action === 'export') current.exportImage();
+    if (action === 'shortcuts') setShowShortcuts(true);
+    if (action === 'open-requested') void current.openPending();
+    if (action.startsWith('zoom-')) window.dispatchEvent(new CustomEvent('pixelmend-zoom', {detail: action.slice(5)}));
     if (action === 'engine-restarted' || action === 'engine-failed') {
       setJob(null); setPreview(null); locked.current = false;
       setDoc(undefined); savedFingerprint.current = null;
@@ -379,6 +402,12 @@ export function useEditor() {
         : {title: t('error.engineFailed.title'), message: t('error.engineFailed.body')});
     }
   }), []);
+
+  // Title bar edited dot / represented file and Dock progress.
+  const dirty = !!doc && isDocumentDirty(doc, savedFingerprint.current);
+  useEffect(() => { window.pixelmend.documentState({open: !!doc, dirty}); }, [!!doc, dirty]);
+  const progress = job?.progress?.total ? job.progress.completed / job.progress.total : job || gen.busy ? 2 : -1;
+  useEffect(() => { window.pixelmend.progress(progress > 1 ? 2 : progress); }, [progress]);
 
   const updateTarget = (field: 'width' | 'height', raw: string) => {
     if (!present) return;
