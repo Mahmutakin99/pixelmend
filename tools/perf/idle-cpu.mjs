@@ -93,7 +93,7 @@ try {
   writeFileSync(source, Buffer.from(png, 'base64'));
   await application.evaluate(({dialog}, file) => { dialog.showOpenDialog = async () => ({canceled: false, filePaths: [file]}); }, source);
   await page.getByRole('button', {name: 'Görsel Aç', exact: true}).click();
-  await page.locator('[data-viewport-input], .canvas canvas.mask').first().waitFor({timeout: 60000});
+  await page.locator('.canvas').first().waitFor({timeout: 60000});
   await new Promise(resolve => setTimeout(resolve, 3000));
   phases.push(await measurePhase(pid, 'editor'));
   const report = {kind: 'idle-cpu', app: process.env.PIXELMEND_E2E_APP ? 'packaged' : 'development', measured_at: new Date().toISOString(), phases};

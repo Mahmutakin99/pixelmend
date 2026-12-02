@@ -63,7 +63,7 @@ const editsText = (target: EventTarget | null) => target instanceof HTMLElement 
 export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(props, ref) {
   const stage = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const paintCanvas = useRef<HTMLCanvasElement>(null), liveCanvas = useRef<HTMLCanvasElement>(null), maskCanvas = useRef<HTMLCanvasElement>(null);
-  const ring = useRef<HTMLDivElement>(null), split = useRef<HTMLDivElement>(null), detail = useRef<HTMLImageElement>(null);
+  const ring = useRef<HTMLDivElement>(null), split = useRef<HTMLDivElement>(null), detail = useRef<HTMLDivElement>(null);
   const detailState = useRef({timer: 0 as ReturnType<typeof setTimeout> | 0, request: 0}).current;
   const latest = useRef(props);
   latest.current = props;
@@ -116,13 +116,13 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     const request = ++detailState.request;
     fetchDetail({x, y, w, h}, width).then(uri => {
       if (request !== detailState.request || !detail.current) return;
-      const target = detail.current;
-      target.onload = () => {
+      const target = detail.current, loader = new Image();
+      loader.onload = () => {
         if (request !== detailState.request) return;
-        Object.assign(target.style, {left: `${x / photo.width * 100}%`, top: `${y / photo.height * 100}%`, width: `${w / photo.width * 100}%`, height: `${h / photo.height * 100}%`});
+        Object.assign(target.style, {left: `${x / photo.width * 100}%`, top: `${y / photo.height * 100}%`, width: `${w / photo.width * 100}%`, height: `${h / photo.height * 100}%`, backgroundImage: `url("${uri}")`});
         target.hidden = false;
       };
-      target.src = uri;
+      loader.src = uri;
     }, () => {});
   };
   const schedule = () => {
@@ -374,7 +374,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     <div ref={stage} className="stage" data-editing={String(!!props.tool && props.enabled)} data-pick={String(props.tool?.mode === 'pick')} aria-label={props.label} role="application">
       <div ref={content} className="canvas" style={{['--split' as string]: String(props.compareSplit ?? .5)}}>
         <img src={props.displayUri || props.photo.uri} alt={props.label} draggable={false} />
-        <img ref={detail} className="detail" alt="" aria-hidden="true" draggable={false} hidden />
+        <div ref={detail} className="detail" aria-hidden="true" hidden />
         {comparing && <img className="compare-original" src={props.photo.uri} alt="" aria-hidden="true" draggable={false} />}
         <canvas ref={paintCanvas} className="paint" hidden={showingResult} />
         <canvas ref={liveCanvas} className="live" hidden={showingResult} />
