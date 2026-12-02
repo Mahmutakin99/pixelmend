@@ -17,7 +17,8 @@
     "test:e2e": "node e2e/editor.cjs",
     "test:perf": "node e2e/perf.cjs",
     "build:engine": "uv --directory ../../engine run pyinstaller --clean --noconfirm --distpath dist --workpath build pixelmend-engine.spec",
-    "package": "node ../../tools/ci/make-test-kit.mjs && corepack pnpm build:engine && corepack pnpm build && electron-builder --publish never",
+    "build:native": "node ../../tools/native/build-helper.mjs",
+    "package": "node ../../tools/ci/make-test-kit.mjs && corepack pnpm build:native && corepack pnpm build:engine && corepack pnpm build && electron-builder --publish never",
     "package:mac": "corepack pnpm package --mac dmg zip --arm64",
     "package:win": "corepack pnpm package --win nsis --x64",
     "package:linux": "corepack pnpm package --linux AppImage deb --x64",
@@ -64,6 +65,12 @@
     ],
     "mac": {
       "icon": "build/icon.icns",
+      "extraFiles": [
+        {
+          "from": "../../native/PixelMendNative/.build/release/pixelmend-native",
+          "to": "Helpers/pixelmend-native"
+        }
+      ],
       "target": [
         "dmg",
         "zip"

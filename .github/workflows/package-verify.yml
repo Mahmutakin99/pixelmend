@@ -77,6 +77,12 @@ jobs:
           pnpm build
           pnpm test:ci-tools
           uv --directory ../../engine run pytest tests -q
+      - name: Build and test the Mac native helper
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |
+          swift test --package-path ../../native/PixelMendNative
+          node ../../tools/native/build-helper.mjs
       - name: Build unsigned package
         shell: bash
         run: |

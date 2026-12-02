@@ -54,10 +54,18 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
         try:
             cleanup_stale_sessions()
             session_dir = create_session_dir()
+            from . import imageio as imageio_module
+            from .native_helper import NativeHelper, helper_path
+            native = NativeHelper(helper_path(), session_dir / 'native')
+            app.state.native = native
+            if native.available:
+                imageio_module.HEIF_DECODER = native.decode
             await manager.start()
             async with queue:
                 yield
         finally:
+            if getattr(app.state, 'native', None) is not None:
+                app.state.native.close()
             await run_in_threadpool(runtime.close)
             generative.close()
             await manager.close()

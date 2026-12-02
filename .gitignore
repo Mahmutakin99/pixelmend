@@ -75,3 +75,4 @@ apps/desktop/out.noindex/
 
 # Licensed benchmark pixels are local; provenance remains versioned.
 engine/bench/fixtures/
+native/**/.build/

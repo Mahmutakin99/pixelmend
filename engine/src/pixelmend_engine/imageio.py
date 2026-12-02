@@ -13,7 +13,7 @@ import psutil
 
 from .policy import POLICY
 
-SUPPORTED_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF")
+SUPPORTED_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF", "AVIF")
 MAX_SOURCE_BYTES = max(256 * 1024 * 1024, POLICY.max_output_pixels * 4 + 16 * 1024 * 1024)
 MAX_IMAGE_PIXELS = POLICY.max_output_pixels
 # Pillow's own bomb threshold must agree with our explicit decoder admission.
@@ -117,12 +117,10 @@ def _prepare_source(source: BinaryIO) -> bool:
         raise ImageTooLargeError(
             f"image source exceeds {MAX_SOURCE_BYTES} encoded bytes"
         )
-    if (
-        prefix.startswith((b"GIF87a", b"GIF89a", b"BM"))
-        or len(prefix) >= 12
-        and prefix[4:8] == b"ftyp"
-    ):
-        raise UnsupportedImageFormatError("image format is outside the v1 allowlist")
+    if prefix.startswith((b"GIF87a", b"GIF89a", b"BM")):
+        raise UnsupportedImageFormatError("image format is outside the allowlist")
+    if len(prefix) >= 12 and prefix[4:8] == b"ftyp" and container_brand(prefix) is None:
+        raise UnsupportedImageFormatError("image format is outside the allowlist")
 
     return (
         len(prefix) > 24
@@ -146,9 +144,33 @@ def _metadata_size(value: object) -> int:
     return 0
 
 
+_HEIF_BRANDS = frozenset({b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"})
+_AVIF_BRANDS = frozenset({b"avif", b"avis"})
+# Set at engine start when the Mac helper exists; decodes HEIC/HEIF bytes to TIFF bytes.
+HEIF_DECODER = None
+
+
+def container_brand(prefix: bytes) -> str | None:
+    """Classify ISO-BMFF photos: AVIF decodes in Pillow, HEIF needs the platform decoder."""
+    brand = prefix[8:12]
+    if brand in _AVIF_BRANDS:
+        return "avif"
+    if brand in _HEIF_BRANDS:
+        return "heif" if HEIF_DECODER is not None else None
+    return None
+
+
 def load_image(source: BinaryIO) -> ImageAsset:
     """Safely decode one supported source into the normalized asset contract."""
     source_is_16_bit = _prepare_source(source)
+    source.seek(0)
+    prefix = source.read(12)
+    source.seek(0)
+    if len(prefix) == 12 and prefix[4:8] == b"ftyp" and container_brand(prefix) == "heif":
+        try:
+            source = BytesIO(HEIF_DECODER(source.read()))
+        except Exception as error:
+            raise InvalidImageError("HEIF image could not be decoded") from error
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

@@ -1,0 +1,55 @@
+"""HEIC via the Mac helper, AVIF via Pillow, and safe refusal when no decoder exists."""
+
+import subprocess
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from pixelmend_engine import imageio
+from pixelmend_engine.native_helper import NativeHelper
+
+HELPER = Path(__file__).resolve().parents[2] / 'native/PixelMendNative/.build/release/pixelmend-native'
+
+
+def heic_bytes(tmp_path):
+    script = tmp_path / 'make.swift'
+    script.write_text('''import CoreGraphics; import ImageIO; import UniformTypeIdentifiers; import Foundation
+let space = CGColorSpace(name: CGColorSpace.sRGB)!
+let ctx = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+ctx.setFillColor(CGColor(red: 0, green: 0.5, blue: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
+let d = CGImageDestinationCreateWithURL(URL(fileURLWithPath: CommandLine.arguments[1]) as CFURL, UTType.heic.identifier as CFString, 1, nil)!
+CGImageDestinationAddImage(d, ctx.makeImage()!, nil); CGImageDestinationFinalize(d)
+''')
+    out = tmp_path / 'photo.heic'
+    subprocess.run(['swift', str(script), str(out)], check=True, capture_output=True, timeout=300)
+    return out.read_bytes()
+
+
+@pytest.mark.skipif(not HELPER.is_file(), reason='build native/PixelMendNative first')
+def test_heic_imports_through_the_native_helper(tmp_path, monkeypatch):
+    helper = NativeHelper(HELPER, tmp_path / 'native')
+    monkeypatch.setattr(imageio, 'HEIF_DECODER', helper.decode)
+    try:
+        asset = imageio.load_image(BytesIO(heic_bytes(tmp_path)))
+        assert (asset.width, asset.height) == (64, 32)
+        assert abs(int(asset.rgb[16, 32, 2]) - 255) <= 3 and int(asset.rgb[16, 32, 0]) <= 3
+        assert list((tmp_path / 'native').iterdir()) == []
+    finally:
+        helper.close()
+
+
+def test_heic_is_refused_without_a_platform_decoder(monkeypatch):
+    monkeypatch.setattr(imageio, 'HEIF_DECODER', None)
+    payload = b'\x00\x00\x00\x18ftypheic' + b'\x00' * 64
+    with pytest.raises(imageio.UnsupportedImageFormatError):
+        imageio.load_image(BytesIO(payload))
+
+
+def test_avif_imports_with_pillow():
+    data = BytesIO()
+    Image.fromarray(np.full((16, 24, 3), (200, 40, 20), np.uint8)).save(data, format='AVIF', quality=100)
+    asset = imageio.load_image(BytesIO(data.getvalue()))
+    assert (asset.width, asset.height) == (24, 16)
