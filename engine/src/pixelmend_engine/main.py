@@ -259,6 +259,70 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
             raise HTTPException(422, {'code': 'no_subject', 'message': 'No object under the click.'})
         return {'strokes': await run_in_threadpool(mask_to_strokes, mask)}
 
+    develop_cache: dict[str, tuple] = {}
+
+    def _develop_source(asset_id):
+        """A ≤1600 px copy per asset keeps live adjustment previews well under 50 ms."""
+        cached = develop_cache.get(asset_id)
+        if cached is None:
+            import numpy as np
+            from PIL import Image
+            source = assets.get_image(asset_id)
+            scale = min(1, 1600 / max(source.width, source.height))
+            size = (max(1, round(source.width * scale)), max(1, round(source.height * scale)))
+            rgb = np.asarray(Image.fromarray(source.rgb).resize(size, Image.Resampling.LANCZOS)) if scale < 1 else source.rgb
+            alpha = None if source.alpha is None else (np.asarray(Image.fromarray(source.alpha).resize(size, Image.Resampling.LANCZOS)) if scale < 1 else source.alpha)
+            if len(develop_cache) >= 4:
+                develop_cache.pop(next(iter(develop_cache)))
+            cached = develop_cache[asset_id] = (rgb, alpha)
+        return cached
+
+    @app.post('/assets/{asset_id}/develop-preview')
+    async def develop_preview(asset_id: str, payload: dict, _: None = Depends(token_dependency)) -> Response:
+        from .develop import Develop, DevelopError, develop
+        from PIL import Image
+        try:
+            settings = Develop.parse(payload)
+            rgb, alpha = await run_in_threadpool(_develop_source, asset_id)
+            out, out_alpha = await run_in_threadpool(develop, rgb, alpha, settings)
+        except AssetNotFoundError as error:
+            raise HTTPException(404, 'asset not found') from error
+        except DevelopError as error:
+            raise HTTPException(422, str(error)) from error
+        image = Image.fromarray(out)
+        encoded = BytesIO()
+        if out_alpha is not None:
+            image.putalpha(Image.fromarray(out_alpha))
+            image.save(encoded, format='PNG', compress_level=1)
+            return Response(encoded.getvalue(), media_type='image/png')
+        image.save(encoded, format='JPEG', quality=90)
+        return Response(encoded.getvalue(), media_type='image/jpeg')
+
+    @app.post('/assets/{asset_id}/develop', status_code=status.HTTP_201_CREATED)
+    async def develop_asset(asset_id: str, payload: dict, _: None = Depends(token_dependency)) -> dict[str, object]:
+        from .develop import Develop, DevelopError, develop
+        try:
+            settings = Develop.parse(payload)
+            source = assets.get_image(asset_id)
+            rgb, alpha = await run_in_threadpool(develop, source.rgb, source.alpha, settings)
+            imported = await run_in_threadpool(assets.adopt_image, ImageAsset(rgb=rgb, alpha=alpha, metadata=source.metadata, warnings=source.warnings))
+        except AssetNotFoundError as error:
+            raise HTTPException(404, 'asset not found') from error
+        except DevelopError as error:
+            raise HTTPException(422, str(error)) from error
+        except AssetCapacityError:
+            raise HTTPException(507, 'asset capacity')
+        return {'asset_id': imported.asset_id, 'width': imported.width, 'height': imported.height, 'warnings': list(imported.warnings)}
+
+    @app.get('/assets/{asset_id}/auto-develop')
+    async def auto_develop(asset_id: str, _: None = Depends(token_dependency)) -> dict[str, object]:
+        from .develop import auto_settings
+        try:
+            rgb, _alpha = await run_in_threadpool(_develop_source, asset_id)
+        except AssetNotFoundError as error:
+            raise HTTPException(404, 'asset not found') from error
+        return await run_in_threadpool(auto_settings, rgb)
+
     @app.delete("/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_asset(
         asset_id: str,

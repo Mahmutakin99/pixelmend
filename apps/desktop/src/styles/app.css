@@ -211,3 +211,16 @@ dialog.generate { width: min(980px, calc(100vw - 40px)); }
 dialog.export { width: min(520px, calc(100vw - 40px)); }
 .export-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
 .stage[data-editing=true][data-pick=true] { cursor: crosshair; }
+.adjust-group { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.slider-head { display: flex; justify-content: space-between; align-items: baseline; }
+.slider-head output { color: var(--text-tertiary); font-variant-numeric: tabular-nums; font-size: 12px; }
+.button-row.three { grid-template-columns: 1fr 1fr 1fr; }
+.crop-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.crop-frame { position: absolute; pointer-events: auto; cursor: move; outline: 1px solid rgba(255,255,255,.9); box-shadow: 0 0 0 9999px rgba(0,0,0,.45);
+  background-image: linear-gradient(rgba(255,255,255,.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.35) 1px, transparent 1px);
+  background-size: 33.333% 33.333%; background-position: -1px -1px; }
+.crop-handle { position: absolute; width: 14px; height: 14px; background: #fff; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.crop-handle.nw { left: -7px; top: -7px; cursor: nwse-resize; } .crop-handle.ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.crop-handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; } .crop-handle.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.crop-handle.n { left: calc(50% - 7px); top: -7px; cursor: ns-resize; } .crop-handle.s { left: calc(50% - 7px); bottom: -7px; cursor: ns-resize; }
+.crop-handle.e { right: -7px; top: calc(50% - 7px); cursor: ew-resize; } .crop-handle.w { left: -7px; top: calc(50% - 7px); cursor: ew-resize; }

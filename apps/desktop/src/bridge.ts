@@ -1,6 +1,7 @@
 import type {EditorDocument, Stroke} from './document';
 import type {Capabilities, ModelAction, ModelSnapshot, ModelView, UpscaleMethod} from './models';
 import type {PixelMendPreferences} from './preferences';
+export type DevelopSettings = {crop?:[number,number,number,number]|null;rotate?:0|90|180|270;flip?:boolean;straighten?:number;exposure?:number;contrast?:number;highlights?:number;shadows?:number;saturation?:number;temperature?:number;tint?:number};
 export type ExportFormat = 'PNG'|'JPEG'|'WEBP'|'AVIF'|'HEIC'|'TIFF';
 export type AssetView = {asset_id:string;preview:string;width:number;height:number};
 export type GenerationInfo = {operation:'text_edit'|'text_to_image';model_id:string;model_revision:string;seed:number;profile:'low-resource'|'balanced';original_prompt:string;used_prompt:string;translated_prompt:string};
@@ -34,6 +35,9 @@ export interface DesktopBridge {
   onAction(callback:(action:string)=>void):()=>void;
   saveImage(payload:{assetId:string;format?:ExportFormat;quality?:number;name?:string}):Promise<boolean>;
   removeBackground(assetId:string):Promise<AssetView>;
+  developPreview(assetId:string,settings:DevelopSettings):Promise<string>;
+  develop(assetId:string,settings:DevelopSettings):Promise<AssetView>;
+  autoDevelop(assetId:string):Promise<Partial<DevelopSettings>>;
   subjectAt(payload:{assetId:string;x:number;y:number}):Promise<{strokes:Stroke[]}>;
   renderAsset(payload:{assetId:string;paintStrokes:Stroke[]}):Promise<AssetView>;
   saveProject(document:EditorDocument|undefined,saveAs:boolean):Promise<boolean>;openProject():Promise<EditorDocument|null>;

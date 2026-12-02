@@ -1,4 +1,4 @@
-import {forwardRef, useEffect, useImperativeHandle, useRef} from 'react';
+import {forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode} from 'react';
 import type {Point, Stroke} from '../document';
 import {type Camera, actualPixelsScale, clampPan, fittedSize, wheelFactor, zoomAt} from './camera';
 import {drawPath, drawSegment, drawStrokes, type Layer} from './brush';
@@ -30,6 +30,10 @@ type Props = {
   photo: Photo;
   /** Shown instead of the photo (result preview); layers hide while it is visible. */
   displayUri?: string;
+  /** Pixel size of displayUri when it differs from the photo (rotation, straighten). */
+  displaySize?: {width: number; height: number};
+  /** Rendered inside the transformed canvas (e.g. the crop frame). */
+  overlay?: ReactNode;
   /** With a result showing: fraction (0..1) of the width that reveals the original. */
   compareSplit?: number | null;
   paint: Stroke[];
@@ -99,7 +103,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     const element = stage.current;
     if (!element) return;
     state.stage = {width: element.clientWidth, height: element.clientHeight};
-    state.fitted = fittedSize(latest.current.photo, state.stage);
+    state.fitted = fittedSize(latest.current.displaySize ?? latest.current.photo, state.stage);
     setCamera(state.camera);
   };
 
@@ -141,6 +145,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     replay('selection', latest.current.selection);
   }, [props.photo.width, props.photo.height]);
 
+  useEffect(() => { measure(); }, [props.displaySize?.width, props.displaySize?.height]);
   useEffect(() => { replay('paint', props.paint); }, [props.paint]);
   useEffect(() => { replay('selection', props.selection); }, [props.selection]);
 
@@ -336,6 +341,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
         <canvas ref={paintCanvas} className="paint" hidden={showingResult} />
         <canvas ref={liveCanvas} className="live" hidden={showingResult} />
         <canvas ref={maskCanvas} className="mask" hidden={showingResult} />
+        {props.overlay}
         {comparing && <div ref={split} className="compare-split" role="slider" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((props.compareSplit ?? .5) * 100)} aria-label="Önce / sonra" tabIndex={0} />}
       </div>
       <div ref={ring} className="cursor-ring" hidden aria-hidden="true" />

@@ -6,6 +6,7 @@ import {GenerativePanel} from '../GenerativePanel';
 import {generationPhase} from '../generative-session';
 import {t} from '../i18n';
 import {Icon} from './Icons';
+import {AdjustPanel} from './Adjust';
 
 const shortcut = (key: string) => (navigator.platform.toLowerCase().includes('mac') ? key.replace('Mod', '⌘') : key.replace('Mod', 'Ctrl+'));
 
@@ -60,6 +61,7 @@ const TOOLS: Array<{mode: Mode; icon: string; label: () => string; key: string}>
   {mode: 'upscale', icon: 'upscale', label: () => t('rail.upscale'), key: 'U'},
   {mode: 'text_edit', icon: 'sparkles', label: () => t('rail.textEdit'), key: 'T'},
   {mode: 'background', icon: 'cutout', label: () => t('rail.background'), key: 'K'},
+  {mode: 'adjust', icon: 'sliders', label: () => t('rail.adjust'), key: 'J'},
 ];
 
 export function ToolRail({editor}: {editor: Editor}) {
@@ -167,6 +169,7 @@ export function Inspector({editor}: {editor: Editor}) {
         </Section>
       )}
       {editor.mode === 'upscale' && <UpscalePanel editor={editor} />}
+      {editor.mode === 'adjust' && <AdjustPanel editor={editor} />}
       {editor.mode === 'background' && (
         <Section title={t('background.title')} hint={t('background.hint')}>
           {editor.subjectsAvailable ? <>

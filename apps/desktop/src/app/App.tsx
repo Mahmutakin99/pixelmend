@@ -4,6 +4,7 @@ import {Viewport, CameraStore, type ViewportHandle} from '../viewport/Viewport';
 import {ActionBar, Inspector, NoticeToast, ProcessingToast, Toolbar, ToolRail, ZoomHUD} from '../components/Editor';
 import {ErrorDialog, ExitDialogs, ExportDialog, ShortcutsDialog} from '../components/Dialogs';
 import {Home} from '../components/Home';
+import {CropOverlay} from '../components/Adjust';
 import {Dialog} from '../components/Dialog';
 import {Settings} from '../Settings';
 import {GenerativePanel} from '../GenerativePanel';
@@ -36,6 +37,7 @@ function useShortcuts(editor: Editor, viewport: React.RefObject<ViewportHandle |
         case 'u': case 'U': e.setMode('upscale'); break;
         case 't': case 'T': e.setMode('text_edit'); break;
         case 'k': case 'K': e.setMode('background'); break;
+        case 'j': case 'J': e.setMode('adjust'); break;
         case 's': case 'S': if (e.mode !== 'draw') e.setSelectTool('select'); break;
         case 'a': case 'A': if ((e.mode === 'remove' || e.mode === 'text_edit') && e.subjectsAvailable) e.setSelectTool('pick'); break;
         case 'x': case 'X':
@@ -72,7 +74,8 @@ function Workspace({editor}: {editor: Editor}) {
   const present = editor.present!;
   // Split 1 means "show the original" (the text-edit checkbox); 0..1 is the draggable compare.
   const showOriginal = editor.compareSplit === 1;
-  const displayUri = showOriginal ? undefined : editor.preview?.asset.preview ?? (editor.hasCandidate ? editor.gen.candidate?.asset.preview : undefined);
+  const displayUri = showOriginal ? undefined : editor.preview?.asset.preview ?? (editor.hasCandidate ? editor.gen.candidate?.asset.preview : undefined) ?? editor.developUri;
+  const adjusting = editor.mode === 'adjust';
   return (
     <div className="app"
       onDragOver={event => event.preventDefault()}
@@ -81,7 +84,8 @@ function Workspace({editor}: {editor: Editor}) {
       <div className="workspace">
         <ToolRail editor={editor} />
         <main className="stage-area">
-          <Viewport ref={viewport} camera={camera} photo={present.photo} displayUri={displayUri}
+          <Viewport ref={viewport} camera={camera} photo={present.photo} displayUri={displayUri} displaySize={adjusting ? editor.developSize : undefined}
+            overlay={adjusting && !editor.preview ? <CropOverlay crop={editor.develop.crop ?? null} onChange={crop => editor.setDevelop({crop})} /> : null}
             compareSplit={displayUri && !showOriginal ? editor.compareSplit : null} onCompareSplit={editor.setCompareSplit}
             paint={present.paint} selection={present.selection} tool={editor.viewportTool}
             enabled={!editor.blocked} sensitivity={editor.settings.zoomSensitivity}

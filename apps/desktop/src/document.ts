@@ -46,6 +46,11 @@ export function addStrokes(document: EditorDocument, target: 'paint' | 'selectio
   const staged = strokes.reduce((doc, stroke) => addStroke(doc, target, stroke), document);
   return commit(document, staged.history.present);
 }
+/** Bake crop/rotation/tone into a new photo; vector layers no longer match its geometry. */
+export function applyDevelop(document: EditorDocument, photo: BlobRef): EditorDocument {
+  if (!validBlob(photo)) throw new Error('project_invalid');
+  return commit(document, { photo, paint: [], selection: [], label: 'develop' });
+}
 export function applyResult(document: EditorDocument, photo: BlobRef, operation: 'remove' | 'upscale' | 'background'): EditorDocument {
   if (!validBlob(photo)) throw new Error('project_invalid');
   const before = document.history.present;

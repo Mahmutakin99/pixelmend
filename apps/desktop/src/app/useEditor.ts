@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addStroke, addStrokes, applyGenerativeResult, applyResult, createDocument, createGeneratedDocument, parseDocument, redo, undo,
+  addStroke, addStrokes, applyDevelop as bakeDevelop, applyGenerativeResult, applyResult, createDocument, createGeneratedDocument, parseDocument, redo, undo,
   type BlobRef, type EditorDocument, type Stroke,
 } from '../document';
 import type {AssetView, ExportFormat, GenerativeRequest, JobSnapshot} from '../bridge';
@@ -12,9 +12,10 @@ import {isModelPreparing} from '../models';
 import {fitDimension, preserveDimensions, targetIsValid, type Dimensions} from '../upscale';
 import {resolveLanguage, setLanguage, t} from '../i18n';
 import {editsText} from '../text-focus';
+import {IDENTITY, isIdentity, uncroppedSize, type Develop} from '../develop';
 import type {Tool as ViewportTool} from '../viewport/Viewport';
 
-export type Mode = 'draw' | 'remove' | 'upscale' | 'text_edit' | 'background';
+export type Mode = 'draw' | 'remove' | 'upscale' | 'text_edit' | 'background' | 'adjust';
 export type Notice = {id: number; text: string; tone: 'info' | 'success' | 'warning'};
 export type ErrorState = {title: string; message: string};
 type RunningJob = JobSnapshot & {op: 'remove' | 'upscale'};
@@ -297,6 +298,49 @@ export function useEditor() {
     }
   };
   const [subjectBusy, setSubjectBusy] = useState(false);
+  // Adjust mode: settings edit live; the engine renders a ≤1600 px preview with the same maths as Apply.
+  const [develop, setDevelopState] = useState<Develop>(IDENTITY);
+  const [developUri, setDevelopUri] = useState<string>();
+  const developIdentity = isIdentity(develop);
+  const setDevelop = (change: Partial<Develop>) => setDevelopState(current => ({...current, ...change}));
+  const resetDevelop = () => setDevelopState(IDENTITY);
+  useEffect(() => { setDevelopState(IDENTITY); setDevelopUri(undefined); }, [present?.photo.id]);
+  useEffect(() => {
+    if (mode !== 'adjust' || !present) { setDevelopUri(undefined); return; }
+    const geometryOnly = {...develop, crop: null};
+    if (isIdentity(geometryOnly)) { setDevelopUri(undefined); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      window.pixelmend.developPreview(present.photo.id, geometryOnly).then(uri => { if (live) setDevelopUri(uri); }, cause => console.error(cause));
+    }, 60);
+    return () => { live = false; clearTimeout(timer); };
+  }, [mode, present?.photo.id, develop.rotate, develop.flip, develop.straighten, develop.exposure, develop.contrast, develop.highlights, develop.shadows, develop.saturation, develop.temperature, develop.tint]);
+  const developSize = present && mode === 'adjust' ? uncroppedSize(present.photo, develop) : undefined;
+  const autoDevelop = async () => {
+    if (!present) return;
+    try { setDevelop(await window.pixelmend.autoDevelop(present.photo.id) as Partial<Develop>); } catch (cause) { report('render', cause); }
+  };
+  const applyDevelop = async () => {
+    const current = docRef.current;
+    if (!current || developIdentity || blocked) return;
+    setSubjectBusy(true);
+    let baked: string | undefined;
+    try {
+      let assetId = current.history.present.photo.id;
+      if (current.history.present.paint.length) {
+        baked = (await window.pixelmend.renderAsset({assetId, paintStrokes: current.history.present.paint})).asset_id;
+        assetId = baked;
+      }
+      const asset = await window.pixelmend.develop(assetId, develop);
+      setDoc(d => d && bakeDevelop(d, asBlob(asset)));
+      setDevelopState(IDENTITY);
+      notify(t('notice.developed', {width: asset.width, height: asset.height}), 'success');
+    } catch (cause) { report('render', cause); }
+    finally {
+      if (baked) await window.pixelmend.disposeAsset(baked).catch(() => {});
+      setSubjectBusy(false);
+    }
+  };
   const removeBackground = async () => {
     if (!present || blocked || subjectBusy) return;
     setSubjectBusy(true);
@@ -481,6 +525,7 @@ export function useEditor() {
     generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport,
     exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
+    develop, setDevelop, resetDevelop, developIdentity, developUri, developSize, autoDevelop, applyDevelop,
     fluxReady, run, cancelJob, pickSubject, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,
     saveImage, saveProject,
     canUndo: !!doc?.history.past.length && !blocked, canRedo: !!doc?.history.future.length && !blocked,
