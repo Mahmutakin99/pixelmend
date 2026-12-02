@@ -77,6 +77,7 @@ export function useEditor() {
   const [showSettings, setShowSettings] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showBatch, setShowBatch] = useState(false);
   const [exitPrompt, setExitPrompt] = useState<'ask' | 'save' | null>(null);
   const closeIntent = useRef(false), pendingGenerated = useRef(false), locked = useRef(false);
   const noticeId = useRef(0);
@@ -479,6 +480,7 @@ export function useEditor() {
     if (action === 'save-project') void current.saveProject();
     if (action === 'export') current.exportImage();
     if (action === 'shortcuts') setShowShortcuts(true);
+    if (action === 'batch') setShowBatch(true);
     if (action === 'open-requested') void current.openPending();
     if (action.startsWith('zoom-')) window.dispatchEvent(new CustomEvent('pixelmend-zoom', {detail: action.slice(5)}));
     if (action === 'engine-restarted' || action === 'engine-failed') {
@@ -522,7 +524,7 @@ export function useEditor() {
     removeMethod, setRemoveMethod, upscaleMethod, setUpscaleMethod, enhancement, setEnhancement,
     target, setTarget, ratioLocked, setRatioLocked, updateTarget, outputLimit, preserveTarget,
     selectedUpscaleId, selectedRemoveId, upscaleReady, removeReady, modelsPreparing, setRemoveTier, setUpscaleTier,
-    generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport,
+    generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport, showBatch, setShowBatch,
     exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
     develop, setDevelop, resetDevelop, developIdentity, developUri, developSize, autoDevelop, applyDevelop,

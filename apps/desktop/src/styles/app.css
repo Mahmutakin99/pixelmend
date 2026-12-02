@@ -224,3 +224,14 @@ dialog.export { width: min(520px, calc(100vw - 40px)); }
 .crop-handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; } .crop-handle.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
 .crop-handle.n { left: calc(50% - 7px); top: -7px; cursor: ns-resize; } .crop-handle.s { left: calc(50% - 7px); bottom: -7px; cursor: ns-resize; }
 .crop-handle.e { right: -7px; top: calc(50% - 7px); cursor: ew-resize; } .crop-handle.w { left: -7px; top: calc(50% - 7px); cursor: ew-resize; }
+dialog.batch { width: min(560px, calc(100vw - 40px)); }
+.batch-form, .batch-progress { display: grid; gap: 12px; margin-top: 14px; }
+.batch-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.batch-row .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-progress progress { width: 100%; }
+.batch-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-m); }
+.batch-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.batch-list li:last-child { border-bottom: 0; }
+.batch-list small { color: var(--text-secondary); white-space: nowrap; }
+.batch-list li[data-status=done] small { color: var(--success); }
+.batch-list li[data-status=failed] small, .batch-list li[data-status=skipped] small { color: var(--danger); }

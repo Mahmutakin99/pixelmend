@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const modelListeners = new Set();
 const jobListeners = new Set();
+const batchListeners = new Set();
+ipcRenderer.on('pixelmend:batch-event', (_event, state) => { for (const callback of batchListeners) callback(state); });
 ipcRenderer.on('pixelmend:job-event', (_event, snapshot) => { for (const callback of jobListeners) callback(snapshot); });
 ipcRenderer.on('pixelmend:models-event', (_event, snapshot) => {
   for (const callback of modelListeners) callback(snapshot);
@@ -30,6 +32,11 @@ contextBridge.exposeInMainWorld('pixelmend', {
     return () => { jobListeners.delete(callback); if (!jobListeners.size) ipcRenderer.send('pixelmend:jobs-unsubscribe'); };
   },
   openImage: () => ipcRenderer.invoke('pixelmend:open-image'),
+  batchFiles: () => ipcRenderer.invoke('pixelmend:batch-files'),
+  batchOutput: () => ipcRenderer.invoke('pixelmend:batch-output'),
+  batchStart: options => ipcRenderer.invoke('pixelmend:batch-start', options),
+  batchControl: action => ipcRenderer.send('pixelmend:batch-control', action),
+  onBatch: callback => { batchListeners.add(callback); return () => batchListeners.delete(callback); },
   openPending: () => ipcRenderer.invoke('pixelmend:open-pending'),
   documentState: value => ipcRenderer.send('pixelmend:document-state', value),
   progress: value => ipcRenderer.send('pixelmend:progress', value),

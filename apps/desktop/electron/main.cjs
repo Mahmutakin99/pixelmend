@@ -192,6 +192,51 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
   sources.set(`develop/${assetId}`,bytes);return `pixelmend://develop/${assetId}?v=${++developVersion}`; });
  dataIpc.handle('pixelmend:develop', async (event, assetId, settings) => { authorized(event);if(!opaqueId(assetId))throw new Error('Geçersiz görsel');sources.delete(`develop/${assetId}`);const release=ownership.pin([assetId]);try{return await adoptAsset(await (await api(`/assets/${assetId}/develop`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings),signal:AbortSignal.timeout(300000)})).json());}finally{await release();} });
  dataIpc.handle('pixelmend:auto-develop', async (event, assetId) => { authorized(event);if(!opaqueId(assetId))throw new Error('Geçersiz görsel');return (await api(`/assets/${assetId}/auto-develop`)).json(); });
+ // Batch: paths stay in main; the renderer only sees file names and progress.
+ const batchSelection={files:[],outputDir:null};
+ const batch=require('./batch.cjs').createBatch({
+  importFile:async file=>{const form=new FormData();form.append('image',await fs.openAsBlob(file),path.basename(file));return (await api('/assets',{method:'POST',body:form,signal:AbortSignal.timeout(120000)})).json();},
+  process:async(asset,operation)=>{
+   if(operation==='background'){
+    const response=await request(`/assets/${asset.asset_id}/background`,{method:'POST',signal:AbortSignal.timeout(120000)});
+    if(response.status===422)return null;if(!response.ok)throw new Error(`engine ${response.status}`);return response.json();
+   }
+   if(operation==='auto'){
+    const settings=await (await api(`/assets/${asset.asset_id}/auto-develop`)).json();
+    return (await api(`/assets/${asset.asset_id}/develop`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings),signal:AbortSignal.timeout(300000)})).json();
+   }
+   const factor=operation==='upscale4'?4:2,ai=batchSelection.ai===true;
+   // Batch work always uses the low-resource profile (2 threads, small tiles) so the Mac stays responsive.
+   const {upscaleModelTier}=readSettings(),performanceMode='low-resource';
+   const form=jobForm({assetId:asset.asset_id,operation:'upscale',upscaleMethod:ai?'ai':'lanczos',modelId:ai?(upscaleModelTier==='fast'?'realesrgan-general-x4v3':'realesrgan-x4plus'):undefined,targetWidth:asset.width*factor,targetHeight:asset.height*factor},(await (await api('/capabilities')).json()).policy,performanceMode);
+   const job=await (await api('/jobs',{method:'POST',body:form})).json();
+   try{
+    for(;;){const state=await (await api(`/jobs/${job.job_id}`)).json();
+     if(state.status==='completed')return (await api(`/jobs/${job.job_id}/results/${state.result_ids[0]}/asset`,{method:'POST'})).json();
+     if(['failed','cancelled'].includes(state.status))throw new Error(state.error?.code||state.status);
+     await new Promise(resolve=>setTimeout(resolve,500));}
+   }finally{await api(`/jobs/${job.job_id}`,{method:'DELETE'}).catch(()=>{});}
+  },
+  exportAsset:async(asset,target,format,quality)=>{const query=new URLSearchParams({format,...(quality!==undefined?{quality:String(quality)}:{})});
+   await writeStreamAtomic(target,require('node:stream').Readable.fromWeb((await api(`/assets/${asset.asset_id}/export?${query}`,{signal:AbortSignal.timeout(300000)})).body));},
+  dispose:assetId=>api(`/assets/${assetId}`,{method:'DELETE'}),
+  // os.freemem() on macOS ignores reclaimable pages; the engine reports psutil 'available'.
+  freeMemory:async()=>(await (await api('/capabilities')).json()).host_ram_available_bytes??Infinity,
+  wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+  exists:file=>fs.existsSync(file),
+  emit:state=>{mainWindow?.webContents.send('pixelmend:batch-event',state);mainWindow?.setProgressBar(state.status==='finished'||state.status==='cancelled'?-1:state.done/Math.max(1,state.total));},
+ });
+ dataIpc.handle('pixelmend:batch-files', async event => {authorized(event);const chosen=await dialog.showOpenDialog(window,{properties:['openFile','multiSelections'],filters:[{name:'Images',extensions:IMAGE_EXTENSIONS}]});if(chosen.canceled)return null;batchSelection.files=chosen.filePaths.slice(0,500);return batchSelection.files.map(file=>path.basename(file));});
+ dataIpc.handle('pixelmend:batch-output', async event => {authorized(event);const chosen=await dialog.showOpenDialog(window,{properties:['openDirectory','createDirectory']});if(chosen.canceled)return null;batchSelection.outputDir=chosen.filePaths[0];return path.basename(batchSelection.outputDir);});
+ dataIpc.handle('pixelmend:batch-start', async (event, options) => {
+  authorized(event);if(!batchSelection.files.length||!batchSelection.outputDir)throw new Error('batch_invalid');
+  batchSelection.ai=options?.ai===true;
+  const {powerSaveBlocker}=require('electron');
+  const blocker=powerSaveBlocker.start('prevent-app-suspension');
+  try{return await batch.start({files:batchSelection.files,outputDir:batchSelection.outputDir,operation:options?.operation,format:options?.format,quality:options?.quality});}
+  finally{powerSaveBlocker.stop(blocker);}
+ });
+ ipcMain.on('pixelmend:batch-control',(event,action)=>{if(event.sender!==mainWindow?.webContents)return;if(action==='pause')batch.pause();if(action==='resume')batch.resume();if(action==='cancel')batch.cancel();});
  dataIpc.handle('pixelmend:render-asset', async (event, payload) => { authorized(event);if(!payload||!Array.isArray(payload.paintStrokes))throw new Error('project_invalid');const release=ownership.pin([payload.assetId]);try{return await adoptAsset(await (await api(`/assets/${payload.assetId}/rendered`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paint_strokes:payload.paintStrokes})})).json());}finally{await release();} });
  ipcMain.handle('pixelmend:confirm-close',event=>{if(event.sender!==mainWindow.webContents)throw new Error('Geçersiz pencere');allowClose=true;app.quit();});
  dataIpc.handle('pixelmend:settings', () => readSettings()); dataIpc.handle('pixelmend:set-settings', (_e, value) => {writeAtomic(settingsPath(), JSON.stringify({...defaults,...value}));refreshMenu?.();});

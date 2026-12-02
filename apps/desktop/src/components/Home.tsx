@@ -22,6 +22,7 @@ export function Home({editor}: {editor: Editor}) {
         <div className="home-actions">
           <button className="primary-button" disabled={editor.busy} onClick={() => void editor.openImage()}><Icon name="photo" size={16} /><span>{t('home.openImage')}</span></button>
           <button className="secondary-button" disabled={editor.busy} onClick={() => void editor.openProject()}><Icon name="folder" size={16} /><span>{t('home.openProject')}</span></button>
+          <button className="secondary-button" disabled={editor.busy} onClick={() => editor.setShowBatch(true)}><Icon name="folder" size={16} /><span>{t('batch.title')}</span></button>
           <button className="secondary-button" disabled={editor.busy} onClick={() => editor.setGenerateOpen(true)}><Icon name="sparkles" size={16} /><span>{t('toolbar.generate')}</span></button>
         </div>
         {editor.modelsPreparing && <p className="home-note" role="note">{t('home.preparing')}</p>}

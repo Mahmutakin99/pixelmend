@@ -5,6 +5,7 @@ import {ActionBar, Inspector, NoticeToast, ProcessingToast, Toolbar, ToolRail, Z
 import {ErrorDialog, ExitDialogs, ExportDialog, ShortcutsDialog} from '../components/Dialogs';
 import {Home} from '../components/Home';
 import {CropOverlay} from '../components/Adjust';
+import {BatchDialog} from '../components/Batch';
 import {Dialog} from '../components/Dialog';
 import {Settings} from '../Settings';
 import {GenerativePanel} from '../GenerativePanel';
@@ -135,6 +136,7 @@ function Root() {
       <ExitDialogs editor={editor} />
       <ShortcutsDialog editor={editor} />
       <ExportDialog editor={editor} />
+      <BatchDialog editor={editor} />
       <ErrorDialog editor={editor} />
       <NoticeToast editor={editor} />
     </>
