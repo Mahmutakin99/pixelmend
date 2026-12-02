@@ -26,6 +26,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     constructor() {super();this.webContents = new EventEmitter();Object.assign(this.webContents, {id:1,isDestroyed:()=>false,send(){},setWindowOpenHandler(handler){this.windowOpenHandler=handler;}});windows.push(this);}
     loadFile() {return Promise.resolve();}
     isDestroyed() {return false;}
+    maximize() {}
   }
   const spawns = {count:0};
   const child = new EventEmitter();
@@ -33,7 +34,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
   Object.assign(child, {exitCode:null,signalCode:null,stdin,stdout:new EventEmitter(),stderr:new EventEmitter()});
   child.stdout.resume = () => {};
   child.kill = signal => {child.signalCode=signal;child.emit('exit');};
-  const electron = {app,BrowserWindow,dialog:{showErrorBox(){},showMessageBox:async()=>{},...projectFixture?.dialog},
+  const electron = {app,BrowserWindow,nativeTheme:{shouldUseDarkColors:false},screen:{getAllDisplays:()=>[]},dialog:{showErrorBox(){},showMessageBox:async()=>{},...projectFixture?.dialog},
     ipcMain:{handle:(name,fn)=>handlers.set(name,fn),on(){}},protocol:{handle(_scheme,handler){protocolHandler=handler;}},Menu:{buildFromTemplate:x=>x,setApplicationMenu(){}}};
   const filename = path.join(__dirname,'main.cjs'), localRequire = createRequire(filename);
   const diagnosticHost={ready:async()=>{throw Object.assign(new Error('preparation timeout'),{name:'TimeoutError'});},

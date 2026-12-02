@@ -80,3 +80,10 @@ it('commits an 8193-point gesture in one undo step without repeating the initial
  expect(chunks[1].continuation).toBe(true);expect(chunks[1].points[0]).toEqual(chunks[0].points.at(-1));
  expect(doc.history.past).toHaveLength(1);expect(parseDocument(doc)).toEqual(doc);expect(undo(doc).history.present.paint).toEqual([]);
 });
+
+import {MAX_HISTORY} from './document';
+it('keeps undo history bounded', () => {
+  let doc = createDocument({id: 'a', uri: 'pixelmend://asset/a', width: 10, height: 10});
+  for (let i = 0; i < MAX_HISTORY + 20; i++) doc = addStroke(doc, 'paint', {id: `s${i}`, mode: 'draw', points: [{x: 1, y: 1}], color: '#000000', opacity: 1, size: 2, hardness: 1});
+  expect(doc.history.past.length).toBe(MAX_HISTORY);
+});

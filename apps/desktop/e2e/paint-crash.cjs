@@ -25,5 +25,5 @@ const assert = require('node:assert/strict');
     assert.equal(headings, 1, 'renderer remains mounted after paint pointerup');
     assert.deepEqual(errors, [], `renderer page errors: ${errors.join('\n')}`);
     console.log('PASS: paint pointerup keeps packaged renderer mounted');
-  } finally { await app.close(); }
+  } finally { await app.evaluate(({app}) => app.exit(0)).catch(() => {}); await app.close().catch(() => {}); }
 })().catch(error => { console.error(error); process.exitCode=1; });

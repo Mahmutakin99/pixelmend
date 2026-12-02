@@ -1,0 +1,56 @@
+/* PixelMend design tokens: one source of colour, type, radius and motion for both themes. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --accent: #0a84ff;
+  --accent-strong: #0071e3;
+  --accent-text: #fff;
+  --radius-s: 6px; --radius-m: 8px; --radius-l: 12px; --radius-xl: 16px;
+  --toolbar-h: 52px; --rail-w: 56px; --inspector-w: 300px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --fast: 120ms; --medium: 200ms;
+}
+:root, :root[data-theme=dark] {
+  --bg: #1c1c1e;
+  --chrome: rgba(36, 36, 38, .86);
+  --chrome-solid: #242426;
+  --stage: #141416;
+  --surface: #2c2c2e;
+  --surface-hover: #3a3a3c;
+  --surface-pressed: #48484a;
+  --field: #1f1f21;
+  --border: rgba(255, 255, 255, .1);
+  --border-strong: rgba(255, 255, 255, .18);
+  --text: #f5f5f7;
+  --text-secondary: rgba(235, 235, 245, .64);
+  --text-tertiary: rgba(235, 235, 245, .42);
+  --danger: #ff6961;
+  --success: #32d74b;
+  --warning: #ffd60a;
+  --selected: color-mix(in srgb, var(--accent) 26%, transparent);
+  --shadow: 0 12px 40px rgba(0, 0, 0, .45);
+  --checker: #2a2a2c;
+}
+:root[data-theme=light] {
+  --bg: #f5f5f7;
+  --chrome: rgba(246, 246, 248, .86);
+  --chrome-solid: #f6f6f8;
+  --stage: #e9e9ec;
+  --surface: #fff;
+  --surface-hover: #f0f0f2;
+  --surface-pressed: #e5e5ea;
+  --field: #fff;
+  --border: rgba(0, 0, 0, .1);
+  --border-strong: rgba(0, 0, 0, .18);
+  --text: #1d1d1f;
+  --text-secondary: rgba(60, 60, 67, .72);
+  --text-tertiary: rgba(60, 60, 67, .5);
+  --danger: #d70015;
+  --success: #248a3d;
+  --warning: #a05a00;
+  --selected: color-mix(in srgb, var(--accent) 16%, transparent);
+  --shadow: 0 12px 40px rgba(30, 40, 60, .18);
+  --checker: #dcdce0;
+}
+@media (prefers-reduced-motion: reduce) { :root { --fast: 0ms; --medium: 0ms; } }

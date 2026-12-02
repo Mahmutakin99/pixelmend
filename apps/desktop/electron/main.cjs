@@ -128,7 +128,26 @@ async function runSmoke() {
   const exportResponse = await api(`/jobs/${job.job_id}/results/${state.result_ids[0]}?format=PNG`);
   if ((await exportResponse.arrayBuffer()).byteLength < 16) throw new Error('native PNG export was empty');
 }
-function createWindow() { const window = new BrowserWindow({show:!selfTest, width: 1320, height: 900, minWidth: 760, minHeight: 600, webPreferences: {preload:path.join(__dirname,'preload.cjs'), contextIsolation:true, sandbox:true, nodeIntegration:false}}); window.on('close', event => { if (!allowClose) { event.preventDefault(); window.webContents.send('pixelmend:action','request-close'); } }); /* A dropped file or stray link must never replace the editor and discard unsaved work. */ window.webContents.on('will-navigate', event => event.preventDefault()); window.webContents.setWindowOpenHandler(() => ({action:'deny'})); window.loadFile(path.join(__dirname,'../dist/index.html')); return window; }
+const windowStatePath = () => path.join(app.getPath('userData'), 'window-state.json');
+function readWindowState() {
+  try { const value = JSON.parse(fs.readFileSync(windowStatePath(), 'utf8')); if ([value.width, value.height].every(Number.isInteger)) return value; } catch {}
+  return {width: 1320, height: 880};
+}
+function createWindow() {
+  const {nativeTheme, screen} = require('electron');
+  const saved = readWindowState();
+  const visible = Number.isInteger(saved.x) && screen.getAllDisplays().some(({workArea: a}) => saved.x >= a.x - 40 && saved.y >= a.y - 40 && saved.x < a.x + a.width && saved.y < a.y + a.height);
+  const window = new BrowserWindow({show:false, width: saved.width, height: saved.height, ...(visible ? {x: saved.x, y: saved.y} : {}), minWidth: 900, minHeight: 600,
+    // Unified toolbar: the renderer draws the title bar and reserves space for the traffic lights.
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default', trafficLightPosition: {x: 18, y: 18},
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f5f5f7',
+    webPreferences: {preload:path.join(__dirname,'preload.cjs'), contextIsolation:true, sandbox:true, nodeIntegration:false, spellcheck:false}});
+  if (saved.maximized) window.maximize();
+  window.once('ready-to-show', () => { if (!selfTest) window.show(); });
+  let persist;
+  const remember = () => { clearTimeout(persist); persist = setTimeout(() => { if (window.isDestroyed()) return; try { fs.writeFileSync(windowStatePath(), JSON.stringify({...window.getNormalBounds(), maximized: window.isMaximized()})); } catch {} }, 500); };
+  window.on('resize', remember); window.on('move', remember); window.on('close', event => { if (!allowClose) { event.preventDefault(); window.webContents.send('pixelmend:action','request-close'); } }); /* A dropped file or stray link must never replace the editor and discard unsaved work. */ window.webContents.on('will-navigate', event => event.preventDefault()); window.webContents.setWindowOpenHandler(() => ({action:'deny'})); window.loadFile(path.join(__dirname,'../dist/index.html')); return window;
+}
 app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessageBox({type:'info',title:'PixelMend zaten açık',message:'Önce açık PixelMend çalışmanızı kaydedip uygulamayı kapatın, ardından testi yeniden başlatın.'});app.exit(3);return;} if(selfTest) diagnosticHost=await require('./diagnostic-host.cjs').createDiagnosticHost(); protocol.handle('pixelmend', async requestUrl => { const key = requestUrl.url.replace('pixelmend://',''); const value=sources.get(key); return new Response(value || '', {status:value ? 200 : 404, headers:{'Content-Type':'image/png'}}); }); engineReady=startEngine(); engineReady.catch(()=>{}); if (process.env.PIXELMEND_CI_SMOKE === '1') { let code=0; try { await engineReady; await runSmoke(); } catch (error) { console.error(error); code=1; } finally { try { await stopEngine(); } catch (error) { console.error(error); code=1; } } app.exit(code); return; } const window=mainWindow=createWindow();
  modelEvents = registerModelIpc(ipcMain, api, sender => sender === mainWindow?.webContents);
  const ownership=require('./asset-ownership.cjs').createOwnership(api,sources);
@@ -138,7 +157,10 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  const generative = registerGenerativeIpc(dataIpc,api,sender=>sender===mainWindow?.webContents,sources,ownership);
  const requireJob = (event,id,result) => {if(event.sender!==mainWindow.webContents||!opaqueId(id)||result!==undefined&&!opaqueId(result))throw new Error('Geçersiz iş');ownership.requireJob(id);};
  window.webContents.on('did-start-loading', () => {modelEvents.unsubscribe(window.webContents);void generative.reset().catch(error=>console.error(error));});
- dataIpc.handle('pixelmend:open-image', async (event) => { authorized(event); const result=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'Images',extensions:['png','jpg','jpeg','webp','tif','tiff','heic','heif','avif']}]}); if(result.canceled) return null; const form=new FormData(); form.append('image', new Blob([fs.readFileSync(result.filePaths[0])]), path.basename(result.filePaths[0])); const asset=await (await api('/assets',{method:'POST',body:form})).json(); return adoptAsset(asset); });
+ const IMAGE_EXTENSIONS=['png','jpg','jpeg','webp','tif','tiff','heic','heif','avif'];
+ // Streams the file instead of reading it synchronously into the main process.
+ const importImageFile=async file=>{const form=new FormData();form.append('image',await fs.openAsBlob(file),path.basename(file));const size=fs.statSync(file).size;const asset=await (await api('/assets',{method:'POST',body:form,signal:AbortSignal.timeout(30000+Math.ceil(size/(4*1024*1024))*1000)})).json();app.addRecentDocument?.(file);return adoptAsset(asset);};
+ dataIpc.handle('pixelmend:open-image', async (event) => { authorized(event); const result=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'Images',extensions:IMAGE_EXTENSIONS}]}); if(result.canceled) return null; return importImageFile(result.filePaths[0]); });
  dataIpc.handle('pixelmend:start-job', async (event, payload) => { if(event.sender !== mainWindow.webContents) throw new Error('Geçersiz pencere'); const capabilities=await (await api('/capabilities')).json();const {performanceMode}=readSettings();const release=ownership.pin([payload.assetId]);try{const job=await (await api('/jobs',{method:'POST',body:jobForm(payload,capabilities.policy,performanceMode)})).json();ownership.adoptJob(job.job_id,[payload.assetId]);return job;}finally{await release();} });
  dataIpc.handle('pixelmend:job', async (e,id) => {requireJob(e,id);return (await api(`/jobs/${id}`)).json();}); dataIpc.handle('pixelmend:cancel',async(e,id)=>{requireJob(e,id);return (await api(`/jobs/${id}/cancel`,{method:'POST'})).json();});
  dataIpc.handle('pixelmend:continue-result', async (e,j,r) => { requireJob(e,j,r);const asset=await adoptAsset(await (await api(`/jobs/${j}/results/${r}/asset`,{method:'POST'})).json());try{await generative.finish(j,asset.asset_id);return asset;}catch(error){await ownership.disposeAsset(asset.asset_id).catch(()=>{});throw error;} });
@@ -156,15 +178,28 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
    projectFile=destination;projectAssetId=document.original.id;return true;
   }finally{await release();}
  });
- dataIpc.handle('pixelmend:open-project', async event => {
-  authorized(event);const chosen=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PixelMend proje',extensions:['pixelmend']}]});if(chosen.canceled)return null;
+ const openProjectFile=async file=>{
   const capabilities=await (await api('/capabilities')).json();
-  const document=await readProject(chosen.filePaths[0],async file=>{
-   const form=new FormData();form.append('image',await fs.openAsBlob(file),'project.png');
+  const document=await readProject(file,async entry=>{
+   const form=new FormData();form.append('image',await fs.openAsBlob(entry),'project.png');
    const asset=await adoptAsset(await (await api('/assets',{method:'POST',body:form})).json());
    return {id:asset.asset_id,uri:asset.preview,width:asset.width,height:asset.height};
   },id=>ownership.disposeAsset(id),{maxPhotoBytes:Math.max(256*1024**2,(capabilities.policy?.max_output_pixels??200000000)*4+16*1024**2)});
-  projectFile=chosen.filePaths[0];projectAssetId=document.original.id;return document;
+  projectFile=file;projectAssetId=document.original.id;app.addRecentDocument?.(file);return document;
+ };
+ dataIpc.handle('pixelmend:open-project', async event => {
+  authorized(event);const chosen=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PixelMend proje',extensions:['pixelmend']}]});if(chosen.canceled)return null;
+  return openProjectFile(chosen.filePaths[0]);
+ });
+ // Drag and drop: only absolute paths to regular files with an allowed extension.
+ dataIpc.handle('pixelmend:import-dropped', async (event, file) => {
+  authorized(event);
+  if(typeof file!=='string'||!path.isAbsolute(file))throw new Error('import_invalid');
+  const info=fs.statSync(file);if(!info.isFile())throw new Error('import_invalid');
+  const extension=path.extname(file).slice(1).toLowerCase();
+  if(extension==='pixelmend')return {kind:'project',document:await openProjectFile(file)};
+  if(!IMAGE_EXTENSIONS.includes(extension))throw new Error('unsupported_format');
+  return {kind:'image',asset:await importImageFile(file)};
  });
  const sendAction=action=>()=>mainWindow?.webContents.send('pixelmend:action',action);
   // Undo/redo stay app actions so the renderer can route them to a focused text field or the document.

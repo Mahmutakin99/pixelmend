@@ -80,3 +80,33 @@ def test_continuation_chunk_does_not_add_an_extra_dab():
     tail=stroke(points=points[1:],opacity=.5);tail['continuation']=True
     chunks=render_paint(image,[stroke(points=points[:2],opacity=.5),tail])
     np.testing.assert_array_equal(whole,chunks)
+
+
+def test_brush_two_composites_each_stroke_once_without_beading():
+    """A translucent zigzag must have one uniform tone where its segments overlap."""
+    from pixelmend_engine.strokes import render_paint
+    rgb = np.full((64, 64, 3), 255, np.uint8)
+    points = [{'x': 10, 'y': 10}, {'x': 50, 'y': 12}, {'x': 12, 'y': 14}]
+    base = {'mode': 'draw', 'points': points, 'color': '#000000', 'opacity': .5, 'size': 8, 'hardness': 1}
+    legacy = render_paint(rgb, [base])
+    single = render_paint(rgb, [{**base, 'brush': 2}])
+    # Overlap region near (30, 12) is drawn by two segments.
+    assert legacy[12, 30, 0] < single[12, 30, 0]
+    assert abs(int(single[12, 30, 0]) - int(single[12, 45, 0])) <= 2
+    assert abs(int(single[12, 30, 0]) - 128) <= 2
+
+
+def test_brush_two_continuation_chunks_form_one_stroke():
+    from pixelmend_engine.strokes import render_paint
+    rgb = np.full((32, 64, 3), 255, np.uint8)
+    first = {'mode': 'draw', 'points': [{'x': 4, 'y': 16}, {'x': 30, 'y': 16}], 'color': '#000000', 'opacity': .5, 'size': 6, 'brush': 2}
+    rest = {**first, 'points': [{'x': 30, 'y': 16}, {'x': 60, 'y': 16}], 'continuation': True}
+    out = render_paint(rgb, [first, rest])
+    assert abs(int(out[16, 30, 0]) - int(out[16, 15, 0])) <= 2
+
+
+def test_invalid_brush_version_is_rejected():
+    from pixelmend_engine.strokes import StrokeValidationError, validate_strokes
+    stroke = {'mode': 'draw', 'points': [{'x': 1, 'y': 1}], 'color': '#000000', 'opacity': 1, 'size': 2, 'brush': 3}
+    with pytest.raises(StrokeValidationError):
+        validate_strokes([stroke], 8, 8)

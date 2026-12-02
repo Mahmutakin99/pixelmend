@@ -41,7 +41,18 @@ const assert = require('node:assert/strict');
     const point = {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
-    const alpha = () => paintCanvas.evaluate(c => c.getContext('2d').getImageData(48,32,1,1).data[3]);
+    // Translucent strokes draw on a live layer until pointerup; read what the user sees.
+    const composite = () => page.evaluate(() => {
+      const paint = document.querySelector('.canvas canvas.paint'), live = document.querySelector('.canvas canvas.live');
+      const out = document.createElement('canvas'); out.width = paint.width; out.height = paint.height;
+      const x = out.getContext('2d'); x.drawImage(paint, 0, 0); x.drawImage(live, 0, 0);
+      return Array.from(x.getImageData(0, 0, out.width, out.height).data);
+    });
+    const maxDifference = (a, b) => a.reduce((max, value, index) => Math.max(max, Math.abs(value - b[index])), 0);
+    const alpha = () => page.evaluate(() => {
+      const paint = document.querySelector('.canvas canvas.paint'), live = document.querySelector('.canvas canvas.live');
+      return Math.max(paint.getContext('2d').getImageData(48,32,1,1).data[3], live.getContext('2d').getImageData(48,32,1,1).data[3]);
+    });
     assert(await alpha() > 0, 'paint visible before mouse up');
     await page.mouse.up();
     await expect(page.getByRole('button', {name:'Yinele',exact:true})).toBeDisabled();
@@ -59,9 +70,11 @@ const assert = require('node:assert/strict');
     ];
     await page.mouse.move(...zigzag[0]); await page.mouse.down();
     for (const point of zigzag.slice(1)) await page.mouse.move(...point);
-    const liveStroke = await paintCanvas.evaluate(c => c.toDataURL());
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const liveStroke = await composite();
     await page.mouse.up();
-    await expect.poll(() => paintCanvas.evaluate(c => c.toDataURL())).toBe(liveStroke);
+    // Same pixels live and committed, up to 8-bit rounding of the separate live layer.
+    await expect.poll(async () => maxDifference(await composite(), liveStroke)).toBeLessThanOrEqual(2);
     await page.getByRole('button', {name:'Geri al',exact:true}).click();
     await page.getByRole('button', {name:'Geri al',exact:true}).click();
     assert.equal(await alpha(),0);
@@ -128,10 +141,10 @@ const assert = require('node:assert/strict');
     await expect(page.getByRole('button',{name:'Uygula',exact:true})).toBeVisible({timeout:120000});
     await page.getByRole('button',{name:'Uygula',exact:true}).click();
     await expect.poll(()=>page.locator('.canvas img').evaluate(img=>[img.naturalWidth,img.naturalHeight])).toEqual([300,200]);
-    const article = page.locator('article');
-    const scaleBefore = await page.locator('.zoomable').evaluate(node => getComputedStyle(node).transform);
+    const article = page.locator('.stage');
+    const scaleBefore = await page.locator('.canvas').evaluate(node => getComputedStyle(node).transform);
     await article.hover(); await page.keyboard.down(process.platform === 'darwin' ? 'Meta' : 'Control'); await page.mouse.wheel(0,-120); await page.keyboard.up(process.platform === 'darwin' ? 'Meta' : 'Control');
-    await expect.poll(()=>page.locator('.zoomable').evaluate(node => getComputedStyle(node).transform)).not.toBe(scaleBefore);
+    await expect.poll(()=>page.locator('.canvas').evaluate(node => getComputedStyle(node).transform)).not.toBe(scaleBefore);
     await page.getByRole('button', {name: 'Ayarlar', exact: true}).click();
     await expect(page.locator('.settings-page')).toBeVisible();
     await page.getByRole('button', {name: 'Tuval ve araçlar', exact: true}).click();

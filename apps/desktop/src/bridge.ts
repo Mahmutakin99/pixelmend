@@ -25,6 +25,7 @@ export interface DesktopBridge {
   job(id:string):Promise<JobSnapshot>;cancel(id:string):Promise<unknown>;
   onJob(callback:(snapshot:JobSnapshot)=>void):()=>void;
   openImage():Promise<AssetView|null>;continueResult(job:string,result:string):Promise<AssetView>;
+  importDropped(file:File):Promise<{kind:'image';asset:AssetView}|{kind:'project';document:EditorDocument}>;
   settings():Promise<Preferences>;setSettings(value:Preferences):Promise<void>;
   onAction(callback:(action:string)=>void):()=>void;
   saveImage(payload:{assetId:string}):Promise<boolean>;

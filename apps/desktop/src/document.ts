@@ -1,6 +1,6 @@
 export type BlobRef = { id: string; uri: string; width: number; height: number };
 export type Point = { x: number; y: number };
-export type Stroke = { id: string; mode: 'draw' | 'erase'; points: Point[]; color: string; opacity: number; size: number; hardness: number; continuation?:boolean };
+export type Stroke = { id: string; mode: 'draw' | 'erase'; points: Point[]; color: string; opacity: number; size: number; hardness: number; continuation?:boolean; brush?: 1 | 2 };
 export type Snapshot = { photo: BlobRef; paint: Stroke[]; selection: Stroke[]; label: string; generation?:GenerationInfo };
 export type EditorDocument = { version: 1; original: BlobRef; history: { past: Snapshot[]; present: Snapshot; future: Snapshot[] } };
 
@@ -11,8 +11,11 @@ export function createDocument(photo: BlobRef): EditorDocument {
   const snapshot = { photo, paint: [], selection: [], label: 'opened' };
   return { version: 1, original: photo, history: { past: [], present: snapshot, future: [] } };
 }
+/** Bounded undo depth: older photos are released by the engine once no snapshot references them. */
+export const MAX_HISTORY = 200;
 function commit(document: EditorDocument, snapshot: Snapshot): EditorDocument {
-  return { ...document, history: { past: [...document.history.past, document.history.present], present: snapshot, future: [] } };
+  const past = [...document.history.past, document.history.present];
+  return { ...document, history: { past: past.length > MAX_HISTORY ? past.slice(past.length - MAX_HISTORY) : past, present: snapshot, future: [] } };
 }
 export function applyGenerativeResult(document:EditorDocument,photo:BlobRef,generation:GenerationInfo):EditorDocument {
   if(!validBlob(photo)||!validGeneration(generation)||generation.operation!=='text_edit')throw new Error('project_invalid');

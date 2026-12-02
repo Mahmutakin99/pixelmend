@@ -87,7 +87,7 @@ async function scenario(page, cdp, name, action) {
       dialog.showOpenDialog = async () => ({canceled: false, filePaths: [file]});
     }, sourcePath);
     await page.getByRole('button', {name: 'Görsel Aç', exact: true}).click();
-    const surface = page.locator('[data-viewport-input], .canvas canvas.mask').first();
+    const surface = page.locator('.canvas').first();
     await expect(surface).toBeVisible({timeout: 60000});
     await page.evaluate(() => {
       window.__PIXELMEND_PERF__ = {renders: 0, frames: [], longTasks: 0, running: false};

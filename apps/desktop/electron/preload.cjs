@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const modelListeners = new Set();
 const jobListeners = new Set();
 ipcRenderer.on('pixelmend:job-event', (_event, snapshot) => { for (const callback of jobListeners) callback(snapshot); });
@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('pixelmend', {
     return () => { jobListeners.delete(callback); if (!jobListeners.size) ipcRenderer.send('pixelmend:jobs-unsubscribe'); };
   },
   openImage: () => ipcRenderer.invoke('pixelmend:open-image'),
+  importDropped: file => ipcRenderer.invoke('pixelmend:import-dropped', webUtils.getPathForFile(file)),
   startJob: payload => ipcRenderer.invoke('pixelmend:start-job', payload), job: id => ipcRenderer.invoke('pixelmend:job', id),
   cancel: id => ipcRenderer.invoke('pixelmend:cancel', id),
   continueResult: (jobId, resultId) => ipcRenderer.invoke('pixelmend:continue-result', jobId, resultId),
