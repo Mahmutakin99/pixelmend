@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — PixelMend 2.0 (branch feat/pixelmend-2)
+
+- New macOS-native interface: unified title-bar toolbar, tool rail, inspector, floating apply bar with a before/after divider, zoom HUD, shortcut sheet, light/dark tokens, Turkish and English.
+- Viewport no longer re-renders React on pointer moves, zoom or pan; translucent strokes composite once (no beading).
+- Warm launch reaches model readiness in ~0.4 s instead of ~25 s; idle CPU 2.7% → 0.5%; installed size ~1.4 GB → ~0.8 GB.
+- Prompt translation runs in the engine on CTranslate2 (no PyTorch), identical output on the 60-prompt corpus.
+- Mac helper (Swift): HEIC/HEIF import and export, Apple Vision background removal and one-click object selection.
+- Adjust & Crop (rotate, flip, straighten, crop, light/colour, Auto), export to PNG/JPEG/HEIC/AVIF/WebP/TIFF, batch processing, drag-and-drop, Finder/Dock opening, crash recovery for the engine.
+- FLUX best-quality removal is implemented but disabled until it passes the quality gate.
+
 ## 1.1.0-alpha.3
 
 - Enable the existing Balanced generative profile on the measured M4 Mac mini at the owner’s explicit request after visual review.
