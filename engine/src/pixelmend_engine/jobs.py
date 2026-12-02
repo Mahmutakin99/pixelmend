@@ -19,6 +19,9 @@ from .models.realesrgan_onnx import InferenceCancelled, RealESRGANUpscale
 from .policy import POLICY, ResourceLimitError, admit_image_job, inference_settings
 from .execution_profile import runtime_providers, provider_is_active
 from .paths import get_coreml_cache_dir
+
+# Measured within 4/255 of CPU fp32 on the GPU's fp16 path; x4plus is not (42/255).
+FP16_SAFE_UPSCALE = 'realesrgan-general-x4v3-fp32.onnx'
 from .adapter_cache import AdapterCache
 from .model_catalog import UPSCALE_MODELS, INPAINT_MODELS, AI_MODELS
 from .fallback import may_retry_cpu, check_cpu_capacity
@@ -48,7 +51,8 @@ def process(image, mask, algorithm, scale, target_size=None, *, model_path=None,
         key = (algorithm, str(model_path), provider, resource_mode)
         factory = lambda: RealESRGANUpscale(model_path, providers=provider_config,
                                             tile_size=settings['tile_size'], overlap=settings['tile_overlap'],
-                                            intra_op_threads=settings['intra_op_threads'])
+                                            intra_op_threads=settings['intra_op_threads'],
+                                            static_tiles=model_path.name == FP16_SAFE_UPSCALE)
         adapter = adapter_cache.get(key, factory) if adapter_cache else factory()
         if not provider_is_active(adapter.session.get_providers(), provider):
             raise ModelManagerError('provider_unavailable', 'Seçilen hızlandırma sağlayıcısı etkin değil. Modeli yeniden sınayın.')

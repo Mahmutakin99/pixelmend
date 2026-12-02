@@ -385,7 +385,8 @@ def _probe_model(manifest, path):
         provider = candidate[0] if isinstance(candidate, tuple) else candidate
         try:
             if manifest.model_id in {'realesrgan-x4plus', 'realesrgan-general-x4v3'}:
-                adapter = RealESRGANUpscale(path, providers=runtime_providers(provider, get_coreml_cache_dir() / manifest.revision))
+                adapter = RealESRGANUpscale(path, providers=runtime_providers(provider, get_coreml_cache_dir() / manifest.revision),
+                                            static_tiles=manifest.model_id == 'realesrgan-general-x4v3')
                 if not provider_is_active(adapter.session.get_providers(), provider):
                     raise ValueError('requested provider was not activated')
                 probe_pixels = np.zeros((144, 144, 3), dtype=np.uint8)

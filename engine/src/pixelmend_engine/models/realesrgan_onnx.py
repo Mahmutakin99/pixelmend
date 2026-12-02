@@ -45,7 +45,7 @@ def axis_weight(length, start, total, overlap):
 
 class RealESRGANUpscale:
     def __init__(self, model_path, *, providers=None, tile_size=128, overlap=16,
-                 temp_dir=None, session=None, intra_op_threads=4):
+                 temp_dir=None, session=None, intra_op_threads=4, static_tiles=False):
         """The caller must verify the immutable artifact before constructing this adapter."""
         if type(tile_size) is not int or type(overlap) is not int or not 0 < overlap < tile_size:
             raise ValueError('tile size must exceed a positive overlap')
@@ -56,6 +56,18 @@ class RealESRGANUpscale:
         options = ort.SessionOptions()
         options.intra_op_num_threads = intra_op_threads
         quiet_threads(options)
+        # Core ML compiles a fixed-shape graph for the GPU/Neural Engine (general-x4v3: 4-11x
+        # faster per photo). That path computes in fp16: within 4/255 of CPU fp32 for general-x4v3
+        # but up to 42/255 for the deep x4plus, so callers opt in per model. Every tile is padded
+        # to one size, so a single compiled model serves the whole photo.
+        names = [p[0] if isinstance(p, tuple) else p for p in providers or []]
+        self.static = (tile_size + 2 * overlap if static_tiles and session is None and type(self) is RealESRGANUpscale
+                       and names[:1] == ['CoreMLExecutionProvider'] else None)
+        if self.static:
+            for dimension in ('height', 'width'):
+                options.add_free_dimension_override_by_name(dimension, self.static)
+            providers = [(name, {**config, 'RequireStaticInputShapes': '1'}) if name == 'CoreMLExecutionProvider' else (name, config)
+                         for name, config in ((p if isinstance(p, tuple) else (p, {})) for p in providers)]
         self.evidence = InferenceEvidence(options, providers, enabled=session is None)
         self.session = session if session is not None else ort.InferenceSession(
             str(model_path), sess_options=options, providers=providers or ['CPUExecutionProvider'])
@@ -64,18 +76,23 @@ class RealESRGANUpscale:
                 or outputs[0].type != 'tensor(float)' or len(inputs[0].shape) != 4
                 or inputs[0].shape[1] != 3 or len(outputs[0].shape) != 4
                 or outputs[0].shape[1] != 3
-                or any(isinstance(x, int) for x in inputs[0].shape[2:])):
+                or any(isinstance(x, int) and x != self.static for x in inputs[0].shape[2:])):
             raise ValueError('expected dynamic FP32 NCHW RGB 4x ONNX contract')
         self.input_name = inputs[0].name
 
     def tensor(self, data):
         """Validate outputs before a malformed graph can corrupt the tile buffer."""
+        height, width = data.shape[2:]
+        if self.static:
+            if height > self.static or width > self.static:
+                raise ValueError('tile exceeds the compiled shape')
+            # Mirrored context continues texture naturally; the extra output is cropped away.
+            data = np.pad(data, ((0, 0), (0, 0), (0, self.static - height), (0, self.static - width)), mode='reflect')
         output = self.session.run(None, {self.input_name: data})[0]
         self.evidence.finish(self.session)
-        expected = (1, 3, data.shape[2] * 4, data.shape[3] * 4)
-        if output.shape != expected or not np.isfinite(output).all():
+        if output.shape != (1, 3, data.shape[2] * 4, data.shape[3] * 4) or not np.isfinite(output).all():
             raise ValueError('invalid RealESRGAN output')
-        return output
+        return output[:, :, :height * 4, :width * 4]
 
     def run(self, image, mask=None, *, target_size=None, cancel_event=None, progress=None, **params):
         """Enhance RGB, then Lanczos-resample to the exact requested dimensions."""
