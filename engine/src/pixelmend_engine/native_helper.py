@@ -118,6 +118,18 @@ class NativeHelper:
             source.unlink(missing_ok=True)
             target.unlink(missing_ok=True)
 
+    def encode_heic(self, png: bytes, quality: float) -> bytes:
+        source, target = self.scratch('.png'), self.scratch('.heic')
+        try:
+            descriptor = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, 'wb') as stream:
+                stream.write(png)
+            self.call('encode', {'input': str(source), 'output': str(target), 'format': 'heic', 'quality': float(quality)})
+            return target.read_bytes()
+        finally:
+            source.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
+
     def _stop_locked(self):
         process, self._process = self._process, None
         if process is not None and process.poll() is None:

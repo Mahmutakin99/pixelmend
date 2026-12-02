@@ -25,11 +25,16 @@ func respond(_ value: [String: Any]) {
 func handle(_ op: String, _ args: [String: Any]) throws -> [String: Any] {
     switch op {
     case "hello":
-        return ["version": protocolVersion, "capabilities": ["decode": ["heic", "heif"]]]
+        return ["version": protocolVersion, "capabilities": ["decode": ["heic", "heif"], "encode": ["heic"]]]
     case "decode":
         guard let input = args["input"] as? String, let output = args["output"] as? String else { throw HelperError.invalidRequest }
         let decoded = try decodeToTIFF(input: files.input(input), output: files.output(output))
         return ["width": decoded.width, "height": decoded.height, "has_alpha": decoded.hasAlpha]
+    case "encode":
+        guard let input = args["input"] as? String, let output = args["output"] as? String,
+              args["format"] as? String == "heic", let quality = args["quality"] as? Double else { throw HelperError.invalidRequest }
+        try encodeHEIC(input: files.input(input), output: files.output(output), quality: quality)
+        return [:]
     default:
         throw HelperError.unsupported
     }

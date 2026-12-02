@@ -45,6 +45,7 @@ export function Toolbar({editor}: {editor: Editor}) {
             <div className="menu" role="group" aria-label={t('toolbar.save')}>
               <button onClick={async () => { setMenu(false); await editor.saveImage(); }}>{t('toolbar.saveImage')}</button>
               <button onClick={async () => { setMenu(false); await editor.saveProject(); }}>{t('toolbar.saveProject')}</button>
+              <button onClick={() => { setMenu(false); editor.setShowExport(true); }}>{t('toolbar.export')}</button>
             </div>
           )}
         </div>

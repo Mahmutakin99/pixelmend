@@ -304,10 +304,26 @@ def encode_thumbnail_png(asset: ImageAsset, max_edge=2048) -> bytes:
     return encoded.getvalue()
 
 
-def encode_export(asset: ImageAsset, image_format: str) -> bytes:
-    """Export normalized pixels, discarding source metadata and flattening JPEG."""
-    if image_format not in SUPPORTED_FORMATS:
+EXPORT_FORMATS = ("PNG", "JPEG", "WEBP", "AVIF", "HEIC", "TIFF")
+LOSSY_FORMATS = frozenset({"JPEG", "WEBP", "AVIF", "HEIC"})
+# Set at engine start when the Mac helper exists; encodes PNG bytes to HEIC bytes.
+HEIF_ENCODER = None
+
+
+def encode_export(asset: ImageAsset, image_format: str, quality: int | None = None) -> bytes:
+    """Export normalized pixels with the sRGB profile only: no EXIF, GPS, XMP or thumbnails.
+
+    ``quality`` (1-100) applies to lossy formats; WebP without a quality stays lossless.
+    """
+    image_format = image_format.upper()
+    if image_format not in EXPORT_FORMATS:
         raise UnsupportedImageFormatError('unsupported export format')
+    if quality is not None and (type(quality) is not int or not 1 <= quality <= 100):
+        raise UnsupportedImageFormatError('invalid export quality')
+    if image_format == 'HEIC':
+        if HEIF_ENCODER is None:
+            raise UnsupportedImageFormatError('HEIC export needs the platform encoder')
+        return HEIF_ENCODER(encode_export(asset, 'PNG'), (quality or 85) / 100)
     image = Image.fromarray(asset.rgb)
     if asset.alpha is not None:
         image.putalpha(Image.fromarray(asset.alpha))
@@ -317,9 +333,13 @@ def encode_export(asset: ImageAsset, image_format: str) -> bytes:
             image = background
     options = {'icc_profile': asset.metadata.srgb_icc_profile}
     if image_format == 'WEBP':
-        options.update(lossless=True, exact=True)
+        options.update(lossless=True, exact=True) if quality is None else options.update(quality=quality, method=5)
     if image_format == 'JPEG':
-        options.update(quality=95, subsampling=0)
+        options.update(quality=quality or 95, subsampling=0 if (quality or 95) >= 90 else 2, optimize=True)
+    if image_format == 'AVIF':
+        options.update(quality=quality or 80, speed=6)
+    if image_format == 'TIFF':
+        options.update(compression='tiff_adobe_deflate')
     encoded = BytesIO()
     image.save(encoded, format=image_format, **options)
     return encoded.getvalue()

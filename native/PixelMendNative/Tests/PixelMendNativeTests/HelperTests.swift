@@ -47,3 +47,18 @@ private func writeHEIC(_ url: URL, width: Int, height: Int, orientation: Int) th
     try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link.heic"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
     #expect(throws: HelperError.unsafePath) { try files.input(root.appendingPathComponent("link.heic").path) }
 }
+
+@Test func encodesHEICWithoutMetadata() throws {
+    let root = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = try SessionFiles(root: root.path)
+    let heic = root.appendingPathComponent("in.heic")
+    try writeHEIC(heic, width: 32, height: 16, orientation: 1)
+    _ = try decodeToTIFF(input: files.input(heic.path), output: files.output(root.appendingPathComponent("in.tiff").path))
+    let out = root.appendingPathComponent("out.heic")
+    try encodeHEIC(input: files.input(root.appendingPathComponent("in.tiff").path), output: files.output(out.path), quality: 0.8)
+    let source = CGImageSourceCreateWithURL(out as CFURL, nil)!
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as! [CFString: Any]
+    #expect(properties[kCGImagePropertyPixelWidth] as? Int == 32)
+    #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+}

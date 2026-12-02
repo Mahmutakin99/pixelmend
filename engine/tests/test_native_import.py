@@ -53,3 +53,37 @@ def test_avif_imports_with_pillow():
     Image.fromarray(np.full((16, 24, 3), (200, 40, 20), np.uint8)).save(data, format='AVIF', quality=100)
     asset = imageio.load_image(BytesIO(data.getvalue()))
     assert (asset.width, asset.height) == (24, 16)
+
+
+@pytest.mark.parametrize('fmt,quality', [('JPEG', 70), ('WEBP', 80), ('WEBP', None), ('AVIF', 60), ('TIFF', None)])
+def test_exports_every_cross_platform_format_without_metadata(fmt, quality):
+    source = BytesIO()
+    Image.fromarray(np.full((20, 30, 3), (10, 120, 200), np.uint8)).save(source, format='PNG')
+    asset = imageio.load_image(BytesIO(source.getvalue()))
+    encoded = imageio.encode_export(asset, fmt, quality)
+    reopened = Image.open(BytesIO(encoded))
+    assert reopened.format == fmt and reopened.size == (30, 20)
+    exif = reopened.getexif()
+    # No GPS, camera, timestamp or XMP data; TIFF keeps only structural tags.
+    assert 0x8825 not in exif and 0x8769 not in exif and 0x0132 not in exif and 0x02BC not in exif
+
+
+@pytest.mark.skipif(not HELPER.is_file(), reason='build native/PixelMendNative first')
+def test_heic_export_through_the_helper(tmp_path, monkeypatch):
+    helper = NativeHelper(HELPER, tmp_path / 'native')
+    monkeypatch.setattr(imageio, 'HEIF_ENCODER', helper.encode_heic)
+    try:
+        source = BytesIO()
+        Image.fromarray(np.full((20, 30, 3), 200, np.uint8)).save(source, format='PNG')
+        encoded = imageio.encode_export(imageio.load_image(BytesIO(source.getvalue())), 'HEIC', 80)
+        assert encoded[4:12] in (b'ftypheic', b'ftypmif1', b'ftypheix')
+    finally:
+        helper.close()
+
+
+def test_heic_export_without_a_platform_encoder_is_refused(monkeypatch):
+    monkeypatch.setattr(imageio, 'HEIF_ENCODER', None)
+    source = BytesIO()
+    Image.fromarray(np.zeros((4, 4, 3), np.uint8)).save(source, format='PNG')
+    with pytest.raises(imageio.UnsupportedImageFormatError):
+        imageio.encode_export(imageio.load_image(BytesIO(source.getvalue())), 'HEIC', 80)

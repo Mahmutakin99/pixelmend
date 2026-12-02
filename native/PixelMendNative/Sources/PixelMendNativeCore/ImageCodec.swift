@@ -47,3 +47,16 @@ public func decodeToTIFF(input: URL, output: URL, maxPixels: Int = 200_000_000) 
     guard CGImageDestinationFinalize(destination) else { throw HelperError.decodeFailed }
     return DecodedImage(width: image.width, height: image.height, hasAlpha: alpha)
 }
+
+/// Encode a decoded image file (PNG/TIFF written by the engine) to HEIC with the given
+/// quality (0...1). Only pixels and the colour profile are written: no EXIF, GPS or XMP.
+public func encodeHEIC(input: URL, output: URL, quality: Double) throws {
+    guard (0...1).contains(quality),
+          let source = CGImageSourceCreateWithURL(input as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+          let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.heic.identifier as CFString, 1, nil) else {
+        throw HelperError.encodeFailed
+    }
+    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { throw HelperError.encodeFailed }
+}

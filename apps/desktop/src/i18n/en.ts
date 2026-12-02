@@ -1,6 +1,7 @@
 import type {MessageKey} from './tr';
 
 export const en: Record<MessageKey, string> = {
+  'toolbar.export': 'Export…', 'export.title': 'Export', 'export.size': '{width} × {height} pixels, sRGB', 'export.format': 'Format', 'export.quality': 'Quality', 'export.qualityPercent': 'Quality percent', 'export.save': 'Save…', 'export.privacy': 'EXIF, GPS, XMP and thumbnails are always removed; only the sRGB colour profile is written.', 'export.hint.PNG': 'Lossless, keeps transparency', 'export.hint.JPEG': 'Most compatible, small file', 'export.hint.HEIC': 'Efficient on Apple devices', 'export.hint.AVIF': 'Modern, very small, transparency', 'export.hint.WEBP': 'Small files for the web', 'export.hint.TIFF': 'Lossless for print and archive',
   'common.ok': 'OK', 'common.cancel': 'Cancel', 'common.close': 'Close', 'common.done': 'Done',
   'crash.title': 'Something went wrong', 'crash.body': 'Reloading the interface usually recovers. Unsaved changes may be lost.', 'crash.reload': 'Reload',
   'toolbar.home': 'Start', 'toolbar.edited': 'edited', 'toolbar.undo': 'Undo', 'toolbar.redo': 'Redo',
@@ -39,7 +40,7 @@ export const en: Record<MessageKey, string> = {
   'notice.cancelled': 'Job cancelled.', 'notice.modelNotReady': 'The selected AI model is not ready. Install or test it in Settings → AI Models.',
   'notice.removed': 'Object removed; select another area any time.', 'notice.resized': 'Image resized to {width} × {height}.', 'notice.editApplied': 'Text edit applied.',
   'notice.discarded': 'Preview discarded. Your selection is kept.', 'notice.generatedOpened': 'The generated image opened as a new document.',
-  'notice.imageSaved': 'PNG saved; EXIF, GPS and XMP data removed.', 'notice.projectSaved': 'Project saved.', 'notice.saveCancelled': 'Save cancelled.',
+  'notice.imageSaved': '{format} saved; EXIF, GPS and XMP data removed.', 'notice.projectSaved': 'Project saved.', 'notice.saveCancelled': 'Save cancelled.',
   'notice.finishBeforeClose': 'Finish or cancel the running job before closing.', 'notice.resolvePreviewBeforeClose': 'Apply or discard the preview before closing.',
   'error.modelNotReady.title': 'Model not ready', 'error.modelNotReady.body': 'Install or re-test the model in Settings → AI Models. If a job is running, wait for it to finish.',
   'error.selection.title': 'Selection needed', 'error.selection.body': 'Brush over the area to remove before running object removal.',

@@ -2,7 +2,7 @@ import {Component, useEffect, useRef, type ReactNode} from 'react';
 import {useEditor, type Editor} from './useEditor';
 import {Viewport, CameraStore, type ViewportHandle} from '../viewport/Viewport';
 import {ActionBar, Inspector, NoticeToast, ProcessingToast, Toolbar, ToolRail, ZoomHUD} from '../components/Editor';
-import {ErrorDialog, ExitDialogs, ShortcutsDialog} from '../components/Dialogs';
+import {ErrorDialog, ExitDialogs, ExportDialog, ShortcutsDialog} from '../components/Dialogs';
 import {Home} from '../components/Home';
 import {Dialog} from '../components/Dialog';
 import {Settings} from '../Settings';
@@ -21,7 +21,7 @@ function useShortcuts(editor: Editor, viewport: React.RefObject<ViewportHandle |
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === 'o') { event.preventDefault(); if (!e.blocked) void e.openImage(); return; }
       if (mod && event.key.toLowerCase() === 's' && e.doc) { event.preventDefault(); if (!e.blocked) void e.saveProject(); return; }
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'e' && e.doc) { event.preventDefault(); if (!e.blocked) void e.saveImage(); return; }
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'e' && e.doc) { event.preventDefault(); if (!e.blocked) e.setShowExport(true); return; }
       if (!e.doc) return;
       if (mod && event.key === '0') { event.preventDefault(); viewport.current?.fit(); return; }
       if (mod && event.key === '1') { event.preventDefault(); viewport.current?.actualPixels(); return; }
@@ -122,6 +122,7 @@ function Root() {
         models={editor.models} capabilities={editor.capabilities} refresh={editor.refreshModels} error={editor.modelError} />}
       <ExitDialogs editor={editor} />
       <ShortcutsDialog editor={editor} />
+      <ExportDialog editor={editor} />
       <ErrorDialog editor={editor} />
       <NoticeToast editor={editor} />
     </>

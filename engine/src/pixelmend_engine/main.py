@@ -60,6 +60,7 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
             app.state.native = native
             if native.available:
                 imageio_module.HEIF_DECODER = native.decode
+                imageio_module.HEIF_ENCODER = native.encode_heic
             await manager.start()
             async with queue:
                 yield
@@ -155,13 +156,16 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
         return Response(content=preview, media_type="image/png")
 
     @app.get('/assets/{asset_id}/export')
-    def export_asset(asset_id: str, format: str = 'PNG', _: None = Depends(token_dependency)) -> Response:
+    def export_asset(asset_id: str, format: str = 'PNG', quality: int | None = None,
+                     _: None = Depends(token_dependency)) -> Response:
         """Stream full normalized pixels for native save without a renderer canvas."""
-        from .imageio import encode_export
-        if format not in {'PNG', 'JPEG', 'WEBP', 'TIFF'}:
+        from .imageio import EXPORT_FORMATS, UnsupportedImageFormatError, encode_export
+        if format not in EXPORT_FORMATS or (quality is not None and not 1 <= quality <= 100):
             raise HTTPException(422, 'unsupported format')
         try:
-            return Response(encode_export(assets.get_image(asset_id), format), media_type=f'image/{format.lower()}')
+            return Response(encode_export(assets.get_image(asset_id), format, quality), media_type=f'image/{format.lower()}')
+        except UnsupportedImageFormatError as error:
+            raise HTTPException(422, 'unsupported_format') from error
         except AssetNotFoundError as error:
             raise HTTPException(404, 'asset not found') from error
 

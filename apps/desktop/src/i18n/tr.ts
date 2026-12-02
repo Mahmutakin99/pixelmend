@@ -1,5 +1,6 @@
 // Turkish is the source dictionary; every other language must provide the same keys.
 export const tr = {
+  'toolbar.export': 'Dışa aktar…', 'export.title': 'Dışa aktar', 'export.size': '{width} × {height} piksel, sRGB', 'export.format': 'Biçim', 'export.quality': 'Kalite', 'export.qualityPercent': 'Kalite yüzdesi', 'export.save': 'Kaydet…', 'export.privacy': 'EXIF, GPS, XMP ve küçük resimler her zaman temizlenir; yalnızca sRGB renk profili yazılır.', 'export.hint.PNG': 'Kayıpsız, şeffaflığı korur', 'export.hint.JPEG': 'En uyumlu, küçük dosya', 'export.hint.HEIC': 'Apple cihazlarında yüksek verim', 'export.hint.AVIF': 'Modern, çok küçük dosya, şeffaflık', 'export.hint.WEBP': 'Web için küçük dosya', 'export.hint.TIFF': 'Kayıpsız, baskı ve arşiv',
   'common.ok': 'Tamam', 'common.cancel': 'Vazgeç', 'common.close': 'Kapat', 'common.done': 'Bitti',
   'crash.title': 'Beklenmedik bir hata oluştu', 'crash.body': 'Arayüz yeniden yüklenerek kurtarılabilir. Kaydedilmemiş değişiklikler kaybolabilir.', 'crash.reload': 'Yeniden yükle',
   'toolbar.home': 'Başlangıç', 'toolbar.edited': 'düzenlendi', 'toolbar.undo': 'Geri al', 'toolbar.redo': 'Yinele',
@@ -38,7 +39,7 @@ export const tr = {
   'notice.cancelled': 'İşlem iptal edildi.', 'notice.modelNotReady': 'Seçilen AI modeli hazır değil. Ayarlar → AI modelleri bölümünden kurun veya sınayın.',
   'notice.removed': 'Nesne silindi; yeni alan seçebilirsiniz.', 'notice.resized': 'Görsel {width} × {height} boyutuna getirildi.', 'notice.editApplied': 'Yazıyla düzenleme uygulandı.',
   'notice.discarded': 'Önizlemeden vazgeçildi. Seçim korunuyor.', 'notice.generatedOpened': 'Üretilen görsel yeni belgede açıldı.',
-  'notice.imageSaved': 'PNG kaydedildi; EXIF, GPS ve XMP verileri temizlendi.', 'notice.projectSaved': 'Proje kaydedildi.', 'notice.saveCancelled': 'Kaydetme iptal edildi.',
+  'notice.imageSaved': '{format} kaydedildi; EXIF, GPS ve XMP verileri temizlendi.', 'notice.projectSaved': 'Proje kaydedildi.', 'notice.saveCancelled': 'Kaydetme iptal edildi.',
   'notice.finishBeforeClose': 'Kapatmadan önce çalışan işlemi tamamlayın veya iptal edin.', 'notice.resolvePreviewBeforeClose': 'Kapatmadan önce önizlemeyi Uygula veya Vazgeç ile tamamlayın.',
   'error.modelNotReady.title': 'Model hazır değil', 'error.modelNotReady.body': 'Ayarlar → AI modelleri bölümünden modeli kurun veya yeniden sınayın. Çalışan işlem varsa bitmesini bekleyin.',
   'error.selection.title': 'Seçim gerekli', 'error.selection.body': 'Nesneyi silmeden önce Nesne Seçici ile silinecek alanı işaretleyin.',

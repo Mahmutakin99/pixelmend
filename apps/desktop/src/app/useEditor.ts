@@ -3,7 +3,7 @@ import {
   addStroke, applyGenerativeResult, applyResult, createDocument, createGeneratedDocument, parseDocument, redo, undo,
   type BlobRef, type EditorDocument, type Stroke,
 } from '../document';
-import type {AssetView, GenerativeRequest, JobSnapshot} from '../bridge';
+import type {AssetView, ExportFormat, GenerativeRequest, JobSnapshot} from '../bridge';
 import {documentFingerprint, isDocumentDirty} from '../document-state';
 import {normalizePreferences, type PixelMendPreferences} from '../preferences';
 import {useModels} from '../useModels';
@@ -71,6 +71,7 @@ export function useEditor() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [exitPrompt, setExitPrompt] = useState<'ask' | 'save' | null>(null);
   const closeIntent = useRef(false), pendingGenerated = useRef(false), locked = useRef(false);
   const noticeId = useRef(0);
@@ -303,7 +304,7 @@ export function useEditor() {
     else openGenerated();
   };
 
-  const saveImage = async () => {
+  const saveImage = async (options: {format?: ExportFormat; quality?: number} = {}) => {
     let temporary: string | undefined;
     try {
       const snapshot = docRef.current;
@@ -314,9 +315,9 @@ export function useEditor() {
         const rendered = await window.pixelmend.renderAsset({assetId, paintStrokes: snapshot.history.present.paint});
         assetId = temporary = rendered.asset_id;
       }
-      const ok = await window.pixelmend.saveImage({assetId});
+      const ok = await window.pixelmend.saveImage({assetId, ...options});
       if (ok && docRef.current?.original.id === snapshot.original.id) savedFingerprint.current = saved;
-      notify(ok ? t('notice.imageSaved') : t('notice.saveCancelled'), ok ? 'success' : 'info');
+      notify(ok ? t('notice.imageSaved', {format: options.format ?? 'PNG'}) : t('notice.saveCancelled'), ok ? 'success' : 'info');
       return ok && documentFingerprint(docRef.current) === saved;
     } catch (cause) {
       report('save', cause);
@@ -405,7 +406,7 @@ export function useEditor() {
     removeMethod, setRemoveMethod, upscaleMethod, setUpscaleMethod, enhancement, setEnhancement,
     target, setTarget, ratioLocked, setRatioLocked, updateTarget, outputLimit, preserveTarget,
     selectedUpscaleId, selectedRemoveId, upscaleReady, removeReady, modelsPreparing, setRemoveTier, setUpscaleTier,
-    generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts,
+    generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport,
     exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
     run, cancelJob, applyPreview, discardPreview, startGenerative, requestGenerated,

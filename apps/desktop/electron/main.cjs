@@ -164,7 +164,23 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  dataIpc.handle('pixelmend:start-job', async (event, payload) => { if(event.sender !== mainWindow.webContents) throw new Error('Geçersiz pencere'); const capabilities=await (await api('/capabilities')).json();const {performanceMode}=readSettings();const release=ownership.pin([payload.assetId]);try{const job=await (await api('/jobs',{method:'POST',body:jobForm(payload,capabilities.policy,performanceMode)})).json();ownership.adoptJob(job.job_id,[payload.assetId]);return job;}finally{await release();} });
  dataIpc.handle('pixelmend:job', async (e,id) => {requireJob(e,id);return (await api(`/jobs/${id}`)).json();}); dataIpc.handle('pixelmend:cancel',async(e,id)=>{requireJob(e,id);return (await api(`/jobs/${id}/cancel`,{method:'POST'})).json();});
  dataIpc.handle('pixelmend:continue-result', async (e,j,r) => { requireJob(e,j,r);const asset=await adoptAsset(await (await api(`/jobs/${j}/results/${r}/asset`,{method:'POST'})).json());try{await generative.finish(j,asset.asset_id);return asset;}catch(error){await ownership.disposeAsset(asset.asset_id).catch(()=>{});throw error;} });
- dataIpc.handle('pixelmend:save-image', async (event, payload) => { authorized(event);const release=ownership.pin([payload?.assetId]);try{const save=await dialog.showSaveDialog(window,{defaultPath:'PixelMend.png'});if(save.canceled)return false;const response=await api(`/assets/${payload.assetId}/export?format=PNG`);await writeStreamAtomic(save.filePath,require('node:stream').Readable.fromWeb(response.body));return true;}finally{await release();} });
+ const EXPORTS={PNG:['png','PNG'],JPEG:['jpg','JPEG'],WEBP:['webp','WebP'],AVIF:['avif','AVIF'],HEIC:['heic','HEIC'],TIFF:['tiff','TIFF']};
+ dataIpc.handle('pixelmend:save-image', async (event, payload) => {
+  authorized(event);
+  const format=payload?.format??'PNG',quality=payload?.quality;
+  if(!Object.hasOwn(EXPORTS,format)||quality!==undefined&&(!Number.isInteger(quality)||quality<1||quality>100))throw new Error('unsupported_format');
+  const [extension,label]=EXPORTS[format];
+  const release=ownership.pin([payload?.assetId]);
+  try{
+   const save=await dialog.showSaveDialog(window,{defaultPath:`${payload?.name||'PixelMend'}.${extension}`,filters:[{name:label,extensions:[extension]}]});
+   if(save.canceled)return false;
+   const query=new URLSearchParams({format,...(quality!==undefined?{quality:String(quality)}:{})});
+   const response=await api(`/assets/${payload.assetId}/export?${query}`,{signal:AbortSignal.timeout(300000)});
+   await writeStreamAtomic(save.filePath,require('node:stream').Readable.fromWeb(response.body));
+   app.addRecentDocument?.(save.filePath);
+   return true;
+  }finally{await release();}
+ });
  dataIpc.handle('pixelmend:render-asset', async (event, payload) => { authorized(event);if(!payload||!Array.isArray(payload.paintStrokes))throw new Error('project_invalid');const release=ownership.pin([payload.assetId]);try{return await adoptAsset(await (await api(`/assets/${payload.assetId}/rendered`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paint_strokes:payload.paintStrokes})})).json());}finally{await release();} });
  ipcMain.handle('pixelmend:confirm-close',event=>{if(event.sender!==mainWindow.webContents)throw new Error('Geçersiz pencere');allowClose=true;app.quit();});
  dataIpc.handle('pixelmend:settings', () => readSettings()); dataIpc.handle('pixelmend:set-settings', (_e, value) => writeAtomic(settingsPath(), JSON.stringify({...defaults,...value})));

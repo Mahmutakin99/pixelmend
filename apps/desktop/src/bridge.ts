@@ -1,6 +1,7 @@
 import type {EditorDocument, Stroke} from './document';
 import type {Capabilities, ModelAction, ModelSnapshot, ModelView, UpscaleMethod} from './models';
 import type {PixelMendPreferences} from './preferences';
+export type ExportFormat = 'PNG'|'JPEG'|'WEBP'|'AVIF'|'HEIC'|'TIFF';
 export type AssetView = {asset_id:string;preview:string;width:number;height:number};
 export type GenerationInfo = {operation:'text_edit'|'text_to_image';model_id:string;model_revision:string;seed:number;profile:'low-resource'|'balanced';original_prompt:string;used_prompt:string;translated_prompt:string};
 export type JobSnapshot = {job_id:string;status:string;seed?:number;result_ids:string[];result_details?:Array<{algorithm:string;model_revision:string|null;provider:string|null;fallback_reason?:string|null}&Partial<GenerationInfo>>;error?:{code:string;message:string};progress?:{completed:number;total:number;phase:string}};
@@ -28,7 +29,7 @@ export interface DesktopBridge {
   importDropped(file:File):Promise<{kind:'image';asset:AssetView}|{kind:'project';document:EditorDocument}>;
   settings():Promise<Preferences>;setSettings(value:Preferences):Promise<void>;
   onAction(callback:(action:string)=>void):()=>void;
-  saveImage(payload:{assetId:string}):Promise<boolean>;
+  saveImage(payload:{assetId:string;format?:ExportFormat;quality?:number;name?:string}):Promise<boolean>;
   renderAsset(payload:{assetId:string;paintStrokes:Stroke[]}):Promise<AssetView>;
   saveProject(document:EditorDocument|undefined,saveAs:boolean):Promise<boolean>;openProject():Promise<EditorDocument|null>;
 }
