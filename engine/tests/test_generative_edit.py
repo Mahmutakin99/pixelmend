@@ -83,3 +83,20 @@ def test_output_shape_and_invalid_selection_coordinates_are_rejected():
     plan=prepare_edit(image(400,400),[stroke(200,200,100)],[],'balanced')
     with pytest.raises(RuntimeErrorCode):composite_edit(plan,np.zeros((512,512,3),np.uint8))
     with pytest.raises(RuntimeErrorCode):prepare_edit(image(400,400),[stroke(float('nan'),200)],[],'low-resource')
+
+
+def test_fill_first_hides_the_object_from_the_reference_but_not_the_composite():
+    import numpy as np
+    from pixelmend_engine.generative_edit import prepare_edit
+    from pixelmend_engine.imageio import ImageAsset, ImageMetadata
+    rgb = np.full((256, 256, 3), 200, np.uint8)
+    rgb[100:140, 100:140] = (0, 0, 255)
+    import inspect
+    fields = {name: None for name in inspect.signature(ImageMetadata).parameters}
+    source = ImageAsset(rgb=rgb, alpha=None, metadata=ImageMetadata(**fields), warnings=())
+    strokes = [{'mode': 'draw', 'points': [{'x': 120, 'y': 120}], 'color': '#ff3b6b', 'opacity': 1, 'size': 70, 'hardness': 1}]
+    plain = prepare_edit(source, strokes, [], 'low-resource')
+    filled = prepare_edit(source, strokes, [], 'low-resource', fill_first=True)
+    blue = lambda image: int(((image[:, :, 2] > 200) & (image[:, :, 0] < 50)).sum())
+    assert blue(plain.input_rgb) > 0 and blue(filled.input_rgb) == 0
+    assert np.array_equal(filled.working.rgb, rgb)

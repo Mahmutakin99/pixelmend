@@ -46,13 +46,15 @@ class GenerativeRequest:
     asset_id:str|None=None
     selection_strokes:list|None=None
     paint_strokes:list|None=None
+    # Object removal: locally fill the selection first so the model never sees the object.
+    fill_first:bool=False
 
     @classmethod
     def parse(cls,value):
         if not isinstance(value,dict):raise RuntimeErrorCode('invalid_request')
         operation=value.get('operation')
         common={'operation','prompt','prompt_language','profile','seed','english_override'}
-        specific={'asset_id','selection_strokes','paint_strokes'} if operation=='text_edit' else {'aspect'}
+        specific={'asset_id','selection_strokes','paint_strokes','fill_first'} if operation=='text_edit' else {'aspect'}
         if not isinstance(operation,str) or operation not in {'text_edit','text_to_image'} or set(value)-common-specific:
             raise RuntimeErrorCode('invalid_request')
         prompt=validate_user_prompt(value.get('prompt'));language=value.get('prompt_language','tr')
@@ -67,10 +69,11 @@ class GenerativeRequest:
             if not isinstance(aspect,str) or aspect not in SIZES[profile]:raise RuntimeErrorCode('invalid_request')
             return cls(operation,prompt,language,profile,seed,override,aspect)
         asset=value.get('asset_id');selection=value.get('selection_strokes');paint=value.get('paint_strokes')
-        if (not isinstance(asset,str) or not re.fullmatch('[0-9a-f]{32}',asset)
+        fill_first=value.get('fill_first',False)
+        if (not isinstance(fill_first,bool) or not isinstance(asset,str) or not re.fullmatch('[0-9a-f]{32}',asset)
                 or not isinstance(selection,list) or not isinstance(paint,list)):
             raise RuntimeErrorCode('invalid_request')
-        return cls(operation,prompt,language,profile,seed,override,'square',asset,deepcopy(selection),deepcopy(paint))
+        return cls(operation,prompt,language,profile,seed,override,'square',asset,deepcopy(selection),deepcopy(paint),fill_first)
 
     @property
     def dimensions(self):return SIZES[self.profile][self.aspect]
@@ -190,7 +193,7 @@ class GenerativeService:
         plan=None
         if source is not None:
             on_event({'event':'stage','stage':'preparing_edit'});prepare_started=time.monotonic()
-            plan=prepare_edit(source,request.selection_strokes,request.paint_strokes,request.profile)
+            plan=prepare_edit(source,request.selection_strokes,request.paint_strokes,request.profile,fill_first=request.fill_first)
             timings['preparing_edit']=time.monotonic()-prepare_started
         on_event({'event':'stage','stage':'preparing_prompt'})
         try:

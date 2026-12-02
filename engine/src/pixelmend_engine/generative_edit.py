@@ -65,12 +65,19 @@ def validate_edit(source,selection_strokes,paint_strokes,profile):
     _edit_geometry(source,selection_strokes,paint_strokes,profile)
 
 
-def prepare_edit(source,selection_strokes,paint_strokes,profile):
+def prepare_edit(source,selection_strokes,paint_strokes,profile,*,fill_first=False):
     mask,selection_box,crop_box,scaled_box,side=_edit_geometry(source,selection_strokes,paint_strokes,profile)
     cx0,cy0,cx1,cy1=crop_box
     left,top,width,height=scaled_box
     rgb=render_paint(source.rgb,paint_strokes) if paint_strokes else source.rgb
-    crop=np.asarray(Image.fromarray(rgb[cy0:cy1,cx0:cx1]).resize((width,height),Image.Resampling.LANCZOS))
+    reference=rgb
+    if fill_first:
+        # Only the model's reference loses the object (or it is faithfully redrawn);
+        # composition still blends over the untouched photo, so outside pixels never change.
+        crop_mask=cv2.dilate(mask[cy0:cy1,cx0:cx1],np.ones((5,5),np.uint8))
+        reference=rgb.copy()
+        reference[cy0:cy1,cx0:cx1]=cv2.inpaint(np.ascontiguousarray(rgb[cy0:cy1,cx0:cx1]),crop_mask,5,cv2.INPAINT_TELEA)
+    crop=np.asarray(Image.fromarray(reference[cy0:cy1,cx0:cx1]).resize((width,height),Image.Resampling.LANCZOS))
     padded=np.pad(crop,((top,side-height-top),(left,side-width-left),(0,0)),mode='reflect')
     working=replace(source,rgb=rgb)
     return EditPlan(working,mask,selection_box,crop_box,scaled_box,padded)

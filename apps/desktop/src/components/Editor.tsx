@@ -157,10 +157,13 @@ export function Inspector({editor}: {editor: Editor}) {
               <span><strong>{t('remove.ai')}</strong><small>{editor.removeReady ? t('remove.aiHint') : modelAvailability(editor.models.find(m => m.id === editor.selectedRemoveId))}</small></span></label>
             <label className="choice"><input type="radio" name="remove-method" aria-label={t('remove.fast')} checked={editor.removeMethod === 'opencv'} onChange={() => editor.setRemoveMethod('opencv')} />
               <span><strong>{t('remove.fast')}</strong><small>{t('remove.fastHint')}</small></span></label>
+            {editor.fluxReady && <label className="choice"><input type="radio" name="remove-method" checked={editor.removeMethod === 'flux'} onChange={() => editor.setRemoveMethod('flux')} />
+              <span><strong>{t('remove.best')}</strong><small>{t('remove.bestHint')}</small></span></label>}
           </div>
           {editor.removeMethod === 'lama' && <ModelPicker editor={editor} operation="remove" />}
           <SelectionTools editor={editor} />
           <button className="primary-button wide" disabled={editor.blocked || (editor.removeMethod === 'lama' && !editor.removeReady)} onClick={() => void editor.run('remove')}>{t('remove.run')}</button>
+          {editor.removeMethod === 'flux' && <p className="hint">{t('remove.bestTime')}</p>}
         </Section>
       )}
       {editor.mode === 'upscale' && <UpscalePanel editor={editor} />}
@@ -231,7 +234,7 @@ function UpscalePanel({editor}: {editor: Editor}) {
 
 export function ActionBar({editor}: {editor: Editor}) {
   // Text edits keep their own apply/regenerate controls in the inspector panel.
-  if (!editor.preview) return null;
+  if (!editor.preview && !(editor.hasCandidate && editor.mode === 'remove')) return null;
   const comparing = editor.compareSplit !== null;
   return (
     <div className="action-bar" role="group" aria-label={t('preview.label')}>

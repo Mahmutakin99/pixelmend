@@ -19,7 +19,7 @@ function strokes(value){
 function generativeBody(value){
  if(!value||typeof value!=='object'||!['text_edit','text_to_image'].includes(value.operation))throw new Error('Geçersiz üretim isteği');
  const common=['operation','prompt','promptLanguage','englishOverride','profile','seed'];
- const specific=value.operation==='text_edit'?['assetId','selectionStrokes','paintStrokes']:['aspect'];
+ const specific=value.operation==='text_edit'?['assetId','selectionStrokes','paintStrokes','fillFirst']:['aspect'];
  if(Object.keys(value).some(k=>![...common,...specific].includes(k)))throw new Error('Geçersiz üretim alanı');
  if(!['tr','en'].includes(value.promptLanguage)||!['low-resource','balanced'].includes(value.profile))throw new Error('Geçersiz profil veya dil');
  const seed=value.seed===undefined?crypto.randomBytes(4).readUInt32LE():value.seed;
@@ -31,6 +31,7 @@ function generativeBody(value){
  }else{
   if(!opaqueId(value.assetId))throw new Error('Geçersiz kaynak görsel');
   body.asset_id=value.assetId;body.selection_strokes=strokes(value.selectionStrokes);body.paint_strokes=strokes(value.paintStrokes);
+  if(value.fillFirst!==undefined){if(typeof value.fillFirst!=='boolean')throw new Error('Geçersiz üretim alanı');body.fill_first=value.fillFirst;}
  }
  if(Buffer.byteLength(JSON.stringify(body))>16*1024**2)throw new Error('Üretim isteği çok büyük.');
  return body;

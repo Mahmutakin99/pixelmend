@@ -20,6 +20,10 @@ export type ErrorState = {title: string; message: string};
 type RunningJob = JobSnapshot & {op: 'remove' | 'upscale'};
 type Preview = {asset: AssetView; op: 'remove' | 'upscale' | 'background'};
 
+// Held back: on the coffee/spoon check (2026-12-02) Klein left smears and fragments of the
+// object even with a Telea-filled reference. Re-enable only after the 36-case gate passes.
+const FLUX_REMOVAL_ENABLED = false;
+const REMOVAL_PROMPT = 'The same photo, unchanged: refine the marked area into natural, seamless background with matching texture, grain and lighting. Do not add any object. Photorealistic.';
 const asBlob = (asset: AssetView): BlobRef => ({id: asset.asset_id, uri: asset.preview, width: asset.width, height: asset.height});
 
 /** Map engine/IPC failures to stable, translated, path-free messages. */
@@ -63,7 +67,7 @@ export function useEditor() {
   const [compareSplit, setCompareSplit] = useState<number | null>(null);
   const [notice, setNoticeState] = useState<Notice | null>(null);
   const [error, setError] = useState<ErrorState | null>(null);
-  const [removeMethod, setRemoveMethod] = useState<'lama' | 'opencv'>('lama');
+  const [removeMethod, setRemoveMethod] = useState<'lama' | 'opencv' | 'flux'>('lama');
   const [upscaleMethod, setUpscaleMethod] = useState<'ai' | 'lanczos'>('lanczos');
   const [enhancement, setEnhancement] = useState<'resize' | 'preserve'>('resize');
   const [target, setTarget] = useState<Dimensions>();
@@ -257,9 +261,19 @@ export function useEditor() {
     return () => { live = false; stop(); };
   }, [job?.job_id]);
 
+  // Best-quality removal reuses the verified text-edit pipeline with a fixed English instruction.
+  const accepted = capabilities?.generative?.accepted_profiles ?? [];
+  const fluxReady = FLUX_REMOVAL_ENABLED && accepted.length > 0 && models.some(m => m.id === 'flux2-klein-4b-mlx-q4' && ['installed', 'ready'].includes(m.state));
   const run = async (op: 'remove' | 'upscale', size?: Dimensions) => {
     if (!present || blocked || locked.current) return;
     if (op === 'remove' && !present.selection.some(s => s.mode === 'draw')) { report('remove', new Error('selection_required')); return; }
+    if (op === 'remove' && removeMethod === 'flux') {
+      if (!fluxReady) { notify(t('notice.modelNotReady'), 'warning'); setShowSettings(true); return; }
+      void gen.session.start({operation: 'text_edit', prompt: REMOVAL_PROMPT, promptLanguage: 'en',
+        profile: accepted.includes('balanced') ? 'balanced' : 'low-resource',
+        assetId: present.photo.id, selectionStrokes: present.selection, paintStrokes: present.paint, fillFirst: true});
+      return;
+    }
     if (op === 'upscale' && (!size || !targetIsValid(size.width, size.height, outputLimit))) { report('upscale', new Error('target_invalid')); return; }
     if (op === 'upscale' && upscaleMethod === 'ai' && !upscaleReady) { notify(t('notice.modelNotReady'), 'warning'); setShowSettings(true); return; }
     if (op === 'remove' && removeMethod === 'lama' && !removeReady) { notify(t('notice.modelNotReady'), 'warning'); setShowSettings(true); return; }
@@ -270,7 +284,7 @@ export function useEditor() {
         assetId: present.photo.id, operation: op,
         selectionStrokes: op === 'remove' ? present.selection : undefined,
         targetWidth: size?.width, targetHeight: size?.height,
-        upscaleMethod, removeMethod,
+        upscaleMethod, removeMethod: removeMethod === 'flux' ? 'lama' : removeMethod,
         modelId: op === 'upscale' && upscaleMethod === 'ai' ? selectedUpscaleId : op === 'remove' && removeMethod === 'lama' ? selectedRemoveId : undefined,
         intent: op === 'upscale' && enhancement === 'preserve' ? 'preserve_size' : 'resize',
       });
@@ -467,7 +481,7 @@ export function useEditor() {
     generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport,
     exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
-    run, cancelJob, pickSubject, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,
+    fluxReady, run, cancelJob, pickSubject, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,
     saveImage, saveProject,
     canUndo: !!doc?.history.past.length && !blocked, canRedo: !!doc?.history.future.length && !blocked,
     dirty: !!doc && isDocumentDirty(doc, savedFingerprint.current),
