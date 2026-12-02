@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('pixelmend', {
   startJob: payload => ipcRenderer.invoke('pixelmend:start-job', payload), job: id => ipcRenderer.invoke('pixelmend:job', id),
   cancel: id => ipcRenderer.invoke('pixelmend:cancel', id),
   continueResult: (jobId, resultId) => ipcRenderer.invoke('pixelmend:continue-result', jobId, resultId),
+  removeBackground: assetId => ipcRenderer.invoke('pixelmend:remove-background', assetId),
   renderAsset: payload => ipcRenderer.invoke('pixelmend:render-asset', payload),
   saveImage: payload => ipcRenderer.invoke('pixelmend:save-image', payload),
   settings: () => ipcRenderer.invoke('pixelmend:settings'), setSettings: value => ipcRenderer.invoke('pixelmend:set-settings', value),

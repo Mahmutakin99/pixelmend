@@ -35,6 +35,7 @@ function useShortcuts(editor: Editor, viewport: React.RefObject<ViewportHandle |
         case 'r': case 'R': e.setMode('remove'); break;
         case 'u': case 'U': e.setMode('upscale'); break;
         case 't': case 'T': e.setMode('text_edit'); break;
+        case 'k': case 'K': e.setMode('background'); break;
         case 's': case 'S': if (e.mode !== 'draw') e.setSelectTool('select'); break;
         case 'x': case 'X':
           if (e.mode === 'draw') e.setPaintTool(e.paintTool === 'brush' ? 'eraser' : 'brush');

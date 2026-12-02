@@ -59,6 +59,7 @@ const TOOLS: Array<{mode: Mode; icon: string; label: () => string; key: string}>
   {mode: 'remove', icon: 'remove', label: () => t('rail.remove'), key: 'R'},
   {mode: 'upscale', icon: 'upscale', label: () => t('rail.upscale'), key: 'U'},
   {mode: 'text_edit', icon: 'sparkles', label: () => t('rail.textEdit'), key: 'T'},
+  {mode: 'background', icon: 'cutout', label: () => t('rail.background'), key: 'K'},
 ];
 
 export function ToolRail({editor}: {editor: Editor}) {
@@ -162,6 +163,16 @@ export function Inspector({editor}: {editor: Editor}) {
         </Section>
       )}
       {editor.mode === 'upscale' && <UpscalePanel editor={editor} />}
+      {editor.mode === 'background' && (
+        <Section title={t('background.title')} hint={t('background.hint')}>
+          {editor.subjectsAvailable ? <>
+            <button className="primary-button wide" disabled={editor.blocked || editor.subjectBusy} onClick={() => void editor.removeBackground()}>
+              {editor.subjectBusy ? t('background.working') : t('background.run')}
+            </button>
+            <p className="hint">{t('background.exportHint')}</p>
+          </> : <p className="hint">{t('background.unavailable')}</p>}
+        </Section>
+      )}
       {editor.mode === 'text_edit' && (
         <section className="panel">
           <SelectionTools editor={editor} />

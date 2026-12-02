@@ -114,6 +114,9 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
         report = collect_capabilities().as_dict()
         report['policy'] = POLICY.as_dict()
         report['generative'] = generative_capabilities(report['host_ram_total_bytes'], get_generative_runtime() is not None)
+        native = getattr(app.state, 'native', None)
+        available = bool(native and native.available)
+        report['native'] = {'subjects': available, 'heic': available}
         host = generative.host_provider()
         report['generative']['accepted_profiles'] = [p['profile'] for p in packages.catalog[IMAGE_PACKAGE].accepted_profiles
             if p['hardware_class'] == host['hardware_class']]
@@ -189,6 +192,38 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
             raise HTTPException(422, str(error)) from error
         return {'asset_id': imported.asset_id, 'width': imported.width, 'height': imported.height,
                 'warnings': list(imported.warnings)}
+
+    @app.post('/assets/{asset_id}/background', status_code=status.HTTP_201_CREATED)
+    async def remove_background(asset_id: str, _: None = Depends(token_dependency)) -> dict[str, object]:
+        """Keep every salient subject and make the background transparent (Mac: Apple Vision)."""
+        native = getattr(app.state, 'native', None)
+        if native is None or not native.available:
+            raise HTTPException(501, {'code': 'native_unavailable', 'message': 'Background removal needs the platform helper.'})
+        from .imageio import encode_preview_rgb_png
+        from .native_helper import NativeHelperError
+        import numpy as np
+        from PIL import Image
+        try:
+            source = assets.get_image(asset_id)
+            png = await run_in_threadpool(encode_preview_rgb_png, source)
+            matte = await run_in_threadpool(native.subject_matte, png)
+        except AssetNotFoundError as error:
+            raise HTTPException(404, 'asset not found') from error
+        except NativeHelperError as error:
+            raise HTTPException(502, {'code': 'native_failed', 'message': str(error)}) from error
+        if matte is None:
+            raise HTTPException(422, {'code': 'no_subject', 'message': 'No subject was found.'})
+        alpha = np.asarray(Image.open(BytesIO(matte)).convert('L'))
+        if alpha.shape != source.rgb.shape[:2]:
+            alpha = np.asarray(Image.fromarray(alpha).resize((source.width, source.height), Image.Resampling.LANCZOS))
+        if source.alpha is not None:
+            alpha = np.minimum(alpha, source.alpha)
+        try:
+            imported = await run_in_threadpool(assets.adopt_image, ImageAsset(
+                rgb=source.rgb, alpha=np.ascontiguousarray(alpha, dtype=np.uint8), metadata=source.metadata, warnings=source.warnings))
+        except AssetCapacityError:
+            raise HTTPException(507, 'asset capacity')
+        return {'asset_id': imported.asset_id, 'width': imported.width, 'height': imported.height, 'warnings': list(imported.warnings)}
 
     @app.delete("/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_asset(

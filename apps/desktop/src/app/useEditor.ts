@@ -14,11 +14,11 @@ import {resolveLanguage, setLanguage, t} from '../i18n';
 import {editsText} from '../text-focus';
 import type {Tool as ViewportTool} from '../viewport/Viewport';
 
-export type Mode = 'draw' | 'remove' | 'upscale' | 'text_edit';
+export type Mode = 'draw' | 'remove' | 'upscale' | 'text_edit' | 'background';
 export type Notice = {id: number; text: string; tone: 'info' | 'success' | 'warning'};
 export type ErrorState = {title: string; message: string};
 type RunningJob = JobSnapshot & {op: 'remove' | 'upscale'};
-type Preview = {asset: AssetView; op: 'remove' | 'upscale'};
+type Preview = {asset: AssetView; op: 'remove' | 'upscale' | 'background'};
 
 const asBlob = (asset: AssetView): BlobRef => ({id: asset.asset_id, uri: asset.preview, width: asset.width, height: asset.height});
 
@@ -269,6 +269,22 @@ export function useEditor() {
       setStarting(false);
     }
   };
+  const [subjectBusy, setSubjectBusy] = useState(false);
+  const removeBackground = async () => {
+    if (!present || blocked || subjectBusy) return;
+    setSubjectBusy(true);
+    try {
+      const asset = await window.pixelmend.removeBackground(present.photo.id);
+      setPreview({asset, op: 'background'});
+      setCompareSplit(null);
+      notify(t('notice.previewReady'), 'success');
+    } catch (cause) {
+      const detail = String((cause as Error)?.message ?? cause);
+      if (detail.includes('no_subject')) setError({title: t('background.noSubject.title'), message: t('background.noSubject.body')});
+      else report('render', cause);
+    } finally { setSubjectBusy(false); }
+  };
+  const subjectsAvailable = !!capabilities?.native?.subjects;
   const cancelJob = async () => {
     try {
       if (job) await window.pixelmend.cancel(job.job_id);
@@ -283,7 +299,7 @@ export function useEditor() {
       setTarget({width: asset.width * 2, height: asset.height * 2});
       setPreview(null);
       setCompareSplit(null);
-      notify(preview.op === 'remove' ? t('notice.removed') : t('notice.resized', {width: asset.width, height: asset.height}), 'success');
+      notify(preview.op === 'remove' ? t('notice.removed') : preview.op === 'background' ? t('notice.backgroundRemoved') : t('notice.resized', {width: asset.width, height: asset.height}), 'success');
       return;
     }
     const candidate = gen.session.take();
@@ -438,7 +454,7 @@ export function useEditor() {
     generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport,
     exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
-    run, cancelJob, applyPreview, discardPreview, startGenerative, requestGenerated,
+    run, cancelJob, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,
     saveImage, saveProject,
     canUndo: !!doc?.history.past.length && !blocked, canRedo: !!doc?.history.future.length && !blocked,
     dirty: !!doc && isDocumentDirty(doc, savedFingerprint.current),

@@ -343,3 +343,10 @@ def encode_export(asset: ImageAsset, image_format: str, quality: int | None = No
     encoded = BytesIO()
     image.save(encoded, format=image_format, **options)
     return encoded.getvalue()
+
+
+def encode_preview_rgb_png(asset: ImageAsset) -> bytes:
+    """Full-resolution opaque RGB PNG (fast compression) for platform analysis helpers."""
+    encoded = BytesIO()
+    Image.fromarray(asset.rgb).save(encoded, format='PNG', compress_level=1)
+    return encoded.getvalue()

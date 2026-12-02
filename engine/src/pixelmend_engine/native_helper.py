@@ -130,6 +130,27 @@ class NativeHelper:
             source.unlink(missing_ok=True)
             target.unlink(missing_ok=True)
 
+    def _subject(self, op: str, rgb_png: bytes):
+        source, target = self.scratch('.png'), self.scratch('.png')
+        try:
+            descriptor = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, 'wb') as stream:
+                stream.write(rgb_png)
+            result = self.call(op, {'input': str(source), 'output': str(target)})
+            return result, (target.read_bytes() if result.get('instances') else None)
+        finally:
+            source.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
+
+    def subject_matte(self, rgb_png: bytes):
+        """Soft matte (8-bit PNG at image size) of every salient subject, or None if there is none."""
+        return self._subject('matte', rgb_png)[1]
+
+    def subject_instances(self, rgb_png: bytes):
+        """(instance count, label-map PNG at the model's resolution) or (0, None)."""
+        result, data = self._subject('instances', rgb_png)
+        return int(result.get('instances') or 0), data
+
     def _stop_locked(self):
         process, self._process = self._process, None
         if process is not None and process.poll() is None:

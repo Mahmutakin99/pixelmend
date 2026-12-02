@@ -40,7 +40,7 @@ export function addStroke(document: EditorDocument, target: 'paint' | 'selection
 
   return commit(document, present);
 }
-export function applyResult(document: EditorDocument, photo: BlobRef, operation: 'remove' | 'upscale'): EditorDocument {
+export function applyResult(document: EditorDocument, photo: BlobRef, operation: 'remove' | 'upscale' | 'background'): EditorDocument {
   if (!validBlob(photo)) throw new Error('project_invalid');
   const before = document.history.present;
   const ratioX = operation === 'upscale' ? photo.width / before.photo.width : 1;
@@ -48,7 +48,8 @@ export function applyResult(document: EditorDocument, photo: BlobRef, operation:
   if (operation === 'upscale' && (!Number.isFinite(ratioX) || !Number.isFinite(ratioY) || ratioX <= 0 || ratioY <= 0)) throw new Error('project_invalid');
   const brushRatio = Math.sqrt(ratioX * ratioY);
   const scale = (strokes: Stroke[]) => strokes.map(s => ({ ...s, size: s.size * brushRatio, points: s.points.map(p => ({ x: p.x * ratioX, y: p.y * ratioY })) }));
-  return commit(document, { photo, paint: operation === 'remove' ? before.paint : scale(before.paint), selection: operation === 'remove' ? [] : scale(before.selection), label: operation });
+  const same = operation !== 'upscale';
+  return commit(document, { photo, paint: same ? before.paint : scale(before.paint), selection: same ? [] : scale(before.selection), label: operation });
 }
 export function undo(document: EditorDocument): EditorDocument {
   if (!document.history.past.length) return document;

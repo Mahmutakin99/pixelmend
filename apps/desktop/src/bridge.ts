@@ -33,6 +33,7 @@ export interface DesktopBridge {
   settings():Promise<Preferences>;setSettings(value:Preferences):Promise<void>;
   onAction(callback:(action:string)=>void):()=>void;
   saveImage(payload:{assetId:string;format?:ExportFormat;quality?:number;name?:string}):Promise<boolean>;
+  removeBackground(assetId:string):Promise<AssetView>;
   renderAsset(payload:{assetId:string;paintStrokes:Stroke[]}):Promise<AssetView>;
   saveProject(document:EditorDocument|undefined,saveAs:boolean):Promise<boolean>;openProject():Promise<EditorDocument|null>;
 }

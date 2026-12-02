@@ -20,6 +20,7 @@ export type Capabilities = {
   host_ram_total_bytes:number|null;host_ram_available_bytes:number|null;cpu_count:number|null;
   execution_providers:string[];
   accelerator:{identity:string|null;memory_kind:string;device_budget_bytes:number|null;device_headroom_bytes:number|null};
+  native?:{subjects:boolean;heic:boolean};
   policy:{max_output_pixels:number;max_result_bytes?:number;max_ai_intermediate_pixels?:number};
 };
 export type ModelSnapshot = {models:ModelView[]};

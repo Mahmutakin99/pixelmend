@@ -62,3 +62,13 @@ private func writeHEIC(_ url: URL, width: Int, height: Int, orientation: Int) th
     #expect(properties[kCGImagePropertyPixelWidth] as? Int == 32)
     #expect(properties[kCGImagePropertyGPSDictionary] == nil)
 }
+
+@Test func emptySceneHasNoSubjects() throws {
+    let root = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = try SessionFiles(root: root.path)
+    let heic = root.appendingPathComponent("flat.heic")
+    try writeHEIC(heic, width: 64, height: 64, orientation: 1)
+    let result = try subjectMatte(input: files.input(heic.path), output: files.output(root.appendingPathComponent("matte.png").path))
+    #expect(result.instances == 0)
+}

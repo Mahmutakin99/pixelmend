@@ -25,7 +25,7 @@ func respond(_ value: [String: Any]) {
 func handle(_ op: String, _ args: [String: Any]) throws -> [String: Any] {
     switch op {
     case "hello":
-        return ["version": protocolVersion, "capabilities": ["decode": ["heic", "heif"], "encode": ["heic"]]]
+        return ["version": protocolVersion, "capabilities": ["decode": ["heic", "heif"], "encode": ["heic"], "subjects": true]]
     case "decode":
         guard let input = args["input"] as? String, let output = args["output"] as? String else { throw HelperError.invalidRequest }
         let decoded = try decodeToTIFF(input: files.input(input), output: files.output(output))
@@ -35,6 +35,11 @@ func handle(_ op: String, _ args: [String: Any]) throws -> [String: Any] {
               args["format"] as? String == "heic", let quality = args["quality"] as? Double else { throw HelperError.invalidRequest }
         try encodeHEIC(input: files.input(input), output: files.output(output), quality: quality)
         return [:]
+    case "matte", "instances":
+        guard let input = args["input"] as? String, let output = args["output"] as? String else { throw HelperError.invalidRequest }
+        let source = try files.input(input), target = try files.output(output)
+        let result = op == "matte" ? try subjectMatte(input: source, output: target) : try subjectInstances(input: source, output: target)
+        return ["instances": result.instances, "width": result.width, "height": result.height]
     default:
         throw HelperError.unsupported
     }

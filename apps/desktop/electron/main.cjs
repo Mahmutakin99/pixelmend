@@ -41,6 +41,9 @@ async function startEngine() {
   token = crypto.randomBytes(32).toString('hex');
   const {executable, args} = engineCommand({isPackaged:app.isPackaged, resourcesPath:process.resourcesPath, dirname:__dirname});
   const env = {...process.env}; delete env.PIXELMEND_SESSION_TOKEN;
+  // Development builds use the locally built Mac helper; packaged apps find it in Contents/Helpers.
+  const devHelper=path.resolve(__dirname,'../../../native/PixelMendNative/.build/release/pixelmend-native');
+  if(!app.isPackaged&&!env.PIXELMEND_NATIVE_HELPER&&fs.existsSync(devHelper))env.PIXELMEND_NATIVE_HELPER=devHelper;
   // The secret travels over a private pipe, not the environment (visible to same-user tools).
   // Main keeps stdin open for the engine's lifetime; EOF tells the engine its parent died.
   engine = spawn(executable, args, {env, stdio: ['pipe', 'pipe', 'pipe']});
@@ -181,6 +184,7 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
    return true;
   }finally{await release();}
  });
+ dataIpc.handle('pixelmend:remove-background', async (event, assetId) => { authorized(event);if(!opaqueId(assetId))throw new Error('Geçersiz görsel');const release=ownership.pin([assetId]);try{return await adoptAsset(await (await api(`/assets/${assetId}/background`,{method:'POST',signal:AbortSignal.timeout(120000)})).json());}finally{await release();} });
  dataIpc.handle('pixelmend:render-asset', async (event, payload) => { authorized(event);if(!payload||!Array.isArray(payload.paintStrokes))throw new Error('project_invalid');const release=ownership.pin([payload.assetId]);try{return await adoptAsset(await (await api(`/assets/${payload.assetId}/rendered`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paint_strokes:payload.paintStrokes})})).json());}finally{await release();} });
  ipcMain.handle('pixelmend:confirm-close',event=>{if(event.sender!==mainWindow.webContents)throw new Error('Geçersiz pencere');allowClose=true;app.quit();});
  dataIpc.handle('pixelmend:settings', () => readSettings()); dataIpc.handle('pixelmend:set-settings', (_e, value) => {writeAtomic(settingsPath(), JSON.stringify({...defaults,...value}));refreshMenu?.();});
