@@ -4,7 +4,7 @@ import {type Camera, actualPixelsScale, clampPan, fittedSize, wheelFactor, zoomA
 import {drawPath, drawSegment, drawStrokes, type Layer} from './brush';
 
 export const PREVIEW_MAX_EDGE = 2048;
-export type Tool = {target: Layer; mode: 'draw' | 'erase'; size: number; color: string; opacity: number};
+export type Tool = {target: Layer; mode: 'draw' | 'erase' | 'pick'; size: number; color: string; opacity: number};
 export type Photo = {uri: string; width: number; height: number};
 
 export type CameraState = Camera & {actual: number};
@@ -38,6 +38,7 @@ type Props = {
   enabled: boolean;
   sensitivity: number;
   onStroke(target: Layer, stroke: Stroke): void;
+  onPick?(point: Point): void;
   onCompareSplit?(split: number): void;
   label: string;
 };
@@ -159,7 +160,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     const showRing = (event: PointerEvent) => {
       const indicator = ring.current, tool = latest.current.tool;
       if (!indicator) return;
-      if (!tool || !latest.current.enabled || state.pan || state.space) { indicator.hidden = true; return; }
+      if (!tool || tool.mode === 'pick' || !latest.current.enabled || state.pan || state.space) { indicator.hidden = true; return; }
       const box = element.getBoundingClientRect(), rect = content.current!.getBoundingClientRect();
       const diameter = Math.max(4, tool.size * rect.width / latest.current.photo.width);
       indicator.hidden = false;
@@ -188,10 +189,11 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
       if (event.button !== 0 || !tool || !enabled || state.active) return;
       const rect = content.current!.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+      if (tool.mode === 'pick') { latest.current.onPick?.(point(event)); return; }
       element.setPointerCapture(event.pointerId);
       const start = point(event);
       const stroke: Stroke = {
-        id: crypto.randomUUID(), mode: tool.mode, points: [start], brush: 2, hardness: 1,
+        id: crypto.randomUUID(), mode: tool.mode === 'erase' ? 'erase' : 'draw', points: [start], brush: 2, hardness: 1,
         color: tool.target === 'paint' ? tool.color : '#ff3b6b',
         opacity: tool.mode === 'erase' || tool.target === 'selection' ? 1 : tool.opacity,
         size: tool.size,
@@ -327,7 +329,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
   const showingResult = !!props.displayUri;
   const comparing = showingResult && props.compareSplit != null;
   return (
-    <div ref={stage} className="stage" data-editing={String(!!props.tool && props.enabled)} aria-label={props.label} role="application">
+    <div ref={stage} className="stage" data-editing={String(!!props.tool && props.enabled)} data-pick={String(props.tool?.mode === 'pick')} aria-label={props.label} role="application">
       <div ref={content} className="canvas" style={{['--split' as string]: String(props.compareSplit ?? .5)}}>
         <img src={props.displayUri || props.photo.uri} alt={props.label} draggable={false} />
         {comparing && <img className="compare-original" src={props.photo.uri} alt="" aria-hidden="true" draggable={false} />}

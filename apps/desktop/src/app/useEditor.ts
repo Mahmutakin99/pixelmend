@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addStroke, applyGenerativeResult, applyResult, createDocument, createGeneratedDocument, parseDocument, redo, undo,
+  addStroke, addStrokes, applyGenerativeResult, applyResult, createDocument, createGeneratedDocument, parseDocument, redo, undo,
   type BlobRef, type EditorDocument, type Stroke,
 } from '../document';
 import type {AssetView, ExportFormat, GenerativeRequest, JobSnapshot} from '../bridge';
@@ -52,7 +52,7 @@ export function useEditor() {
   const [settings, setSettingsState] = useState<PixelMendPreferences>(normalizePreferences({}));
   const [mode, setModeState] = useState<Mode>('draw');
   const [paintTool, setPaintTool] = useState<'brush' | 'eraser'>('brush');
-  const [selectTool, setSelectTool] = useState<'select' | 'erase'>('select');
+  const [selectTool, setSelectTool] = useState<'select' | 'erase' | 'pick'>('select');
   const [paintSize, setPaintSize] = useState(28);
   const [selectSize, setSelectSize] = useState(48);
   const [color, setColor] = useState('#ff3b6b');
@@ -178,7 +178,7 @@ export function useEditor() {
 
   const viewportTool: ViewportTool | null = useMemo(() => {
     if (mode === 'draw') return {target: 'paint', mode: paintTool === 'eraser' ? 'erase' : 'draw', size: paintSize, color, opacity: opacity / 100};
-    if (mode === 'remove' || mode === 'text_edit') return {target: 'selection', mode: selectTool === 'erase' ? 'erase' : 'draw', size: selectSize, color: '#ff3b6b', opacity: 1};
+    if (mode === 'remove' || mode === 'text_edit') return {target: 'selection', mode: selectTool === 'erase' ? 'erase' : selectTool === 'pick' ? 'pick' : 'draw', size: selectSize, color: '#ff3b6b', opacity: 1};
     return null;
   }, [mode, paintTool, selectTool, paintSize, selectSize, color, opacity]);
   const brushSize = mode === 'draw' ? paintSize : selectSize;
@@ -196,6 +196,19 @@ export function useEditor() {
       report('render', cause);
       return false;
     }
+  };
+  const pickSubject = async (point: {x: number; y: number}) => {
+    const current = docRef.current;
+    if (!current || blocked || subjectBusy) return;
+    setSubjectBusy(true);
+    try {
+      const {strokes} = await window.pixelmend.subjectAt({assetId: current.history.present.photo.id, ...point});
+      const latest = docRef.current;
+      if (latest && latest.history.present.photo.id === current.history.present.photo.id) setDoc(addStrokes(latest, 'selection', strokes));
+    } catch (cause) {
+      if (String((cause as Error)?.message ?? cause).includes('no_subject')) notify(t('selection.noSubject'), 'warning');
+      else report('render', cause);
+    } finally { setSubjectBusy(false); }
   };
   const clearSelection = () => {
     const current = docRef.current;
@@ -454,7 +467,7 @@ export function useEditor() {
     generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport,
     exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
-    run, cancelJob, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,
+    run, cancelJob, pickSubject, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,
     saveImage, saveProject,
     canUndo: !!doc?.history.past.length && !blocked, canRedo: !!doc?.history.future.length && !blocked,
     dirty: !!doc && isDocumentDirty(doc, savedFingerprint.current),

@@ -107,8 +107,9 @@ function SelectionTools({editor}: {editor: Editor}) {
   return (
     <>
       <Segmented label={t('selection.tools')} value={editor.selectTool} disabled={editor.blocked}
-        onChange={value => editor.setSelectTool(value as 'select' | 'erase')}
-        options={[{value: 'select', label: t('selection.select'), title: 'S'}, {value: 'erase', label: t('selection.erase'), title: 'X'}]} />
+        onChange={value => editor.setSelectTool(value as 'select' | 'erase' | 'pick')}
+        options={[...(editor.subjectsAvailable ? [{value: 'pick', label: t('selection.pick'), title: 'A'}] : []), {value: 'select', label: t('selection.select'), title: 'S'}, {value: 'erase', label: t('selection.erase'), title: 'X'}]} />
+      {editor.selectTool === 'pick' && <p className="hint">{editor.subjectBusy ? t('selection.picking') : t('selection.pickHint')}</p>}
       <Slider label={t('selection.size')} numberLabel={t('selection.sizeNumber')} value={editor.brushSize} min={2} max={800} unit="px" onChange={editor.setBrushSize} />
       <button className="link-button" disabled={editor.blocked || !editor.present?.selection.length} onClick={editor.clearSelection}>{t('selection.clear')}</button>
     </>

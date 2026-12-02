@@ -40,6 +40,12 @@ export function addStroke(document: EditorDocument, target: 'paint' | 'selection
 
   return commit(document, present);
 }
+/** Add several strokes (e.g. a clicked object's selection) as one undo step. */
+export function addStrokes(document: EditorDocument, target: 'paint' | 'selection', strokes: Stroke[]): EditorDocument {
+  if (!strokes.length) return document;
+  const staged = strokes.reduce((doc, stroke) => addStroke(doc, target, stroke), document);
+  return commit(document, staged.history.present);
+}
 export function applyResult(document: EditorDocument, photo: BlobRef, operation: 'remove' | 'upscale' | 'background'): EditorDocument {
   if (!validBlob(photo)) throw new Error('project_invalid');
   const before = document.history.present;

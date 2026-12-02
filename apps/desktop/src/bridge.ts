@@ -34,6 +34,7 @@ export interface DesktopBridge {
   onAction(callback:(action:string)=>void):()=>void;
   saveImage(payload:{assetId:string;format?:ExportFormat;quality?:number;name?:string}):Promise<boolean>;
   removeBackground(assetId:string):Promise<AssetView>;
+  subjectAt(payload:{assetId:string;x:number;y:number}):Promise<{strokes:Stroke[]}>;
   renderAsset(payload:{assetId:string;paintStrokes:Stroke[]}):Promise<AssetView>;
   saveProject(document:EditorDocument|undefined,saveAs:boolean):Promise<boolean>;openProject():Promise<EditorDocument|null>;
 }

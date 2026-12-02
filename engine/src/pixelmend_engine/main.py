@@ -225,6 +225,40 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
             raise HTTPException(507, 'asset capacity')
         return {'asset_id': imported.asset_id, 'width': imported.width, 'height': imported.height, 'warnings': list(imported.warnings)}
 
+    instance_cache: dict[str, bytes] = {}
+
+    @app.post('/assets/{asset_id}/subject-at')
+    async def subject_at(asset_id: str, payload: dict, _: None = Depends(token_dependency)) -> dict[str, object]:
+        """Selection strokes for the salient object under a click (Mac: Apple Vision instances)."""
+        native = getattr(app.state, 'native', None)
+        if native is None or not native.available:
+            raise HTTPException(501, {'code': 'native_unavailable', 'message': 'Click selection needs the platform helper.'})
+        from .imageio import encode_preview_rgb_png
+        from .native_helper import NativeHelperError
+        from .subject_select import instance_at, mask_to_strokes
+        x, y = payload.get('x'), payload.get('y')
+        try:
+            source = assets.get_image(asset_id)
+        except AssetNotFoundError as error:
+            raise HTTPException(404, 'asset not found') from error
+        if not all(isinstance(v, (int, float)) for v in (x, y)) or not (0 <= x < source.width and 0 <= y < source.height):
+            raise HTTPException(422, 'point outside image')
+        labels = instance_cache.get(asset_id)
+        if labels is None:
+            try:
+                png = await run_in_threadpool(encode_preview_rgb_png, source)
+                count, labels = await run_in_threadpool(native.subject_instances, png)
+            except NativeHelperError as error:
+                raise HTTPException(502, {'code': 'native_failed', 'message': str(error)}) from error
+            labels = labels or b''
+            if len(instance_cache) >= 8:
+                instance_cache.pop(next(iter(instance_cache)))
+            instance_cache[asset_id] = labels
+        mask = await run_in_threadpool(instance_at, labels, source.width, source.height, x, y) if labels else None
+        if mask is None:
+            raise HTTPException(422, {'code': 'no_subject', 'message': 'No object under the click.'})
+        return {'strokes': await run_in_threadpool(mask_to_strokes, mask)}
+
     @app.delete("/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_asset(
         asset_id: str,

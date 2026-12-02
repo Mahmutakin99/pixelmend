@@ -37,6 +37,7 @@ function useShortcuts(editor: Editor, viewport: React.RefObject<ViewportHandle |
         case 't': case 'T': e.setMode('text_edit'); break;
         case 'k': case 'K': e.setMode('background'); break;
         case 's': case 'S': if (e.mode !== 'draw') e.setSelectTool('select'); break;
+        case 'a': case 'A': if ((e.mode === 'remove' || e.mode === 'text_edit') && e.subjectsAvailable) e.setSelectTool('pick'); break;
         case 'x': case 'X':
           if (e.mode === 'draw') e.setPaintTool(e.paintTool === 'brush' ? 'eraser' : 'brush');
           else e.setSelectTool(e.selectTool === 'select' ? 'erase' : 'select');
@@ -85,6 +86,7 @@ function Workspace({editor}: {editor: Editor}) {
             paint={present.paint} selection={present.selection} tool={editor.viewportTool}
             enabled={!editor.blocked} sensitivity={editor.settings.zoomSensitivity}
             onStroke={(layer, stroke) => { if (!editor.commitStroke(layer, stroke)) viewport.current?.resync(); }}
+            onPick={point => void editor.pickSubject(point)}
             label={t('viewport.label')} />
           <ActionBar editor={editor} />
           <ProcessingToast editor={editor} />
