@@ -186,6 +186,12 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  });
  dataIpc.handle('pixelmend:remove-background', async (event, assetId) => { authorized(event);if(!opaqueId(assetId))throw new Error('Geçersiz görsel');const release=ownership.pin([assetId]);try{return await adoptAsset(await (await api(`/assets/${assetId}/background`,{method:'POST',signal:AbortSignal.timeout(120000)})).json());}finally{await release();} });
  dataIpc.handle('pixelmend:subject-at', async (event, payload) => { authorized(event);if(!opaqueId(payload?.assetId)||!Number.isFinite(payload?.x)||!Number.isFinite(payload?.y))throw new Error('Geçersiz seçim');return (await api(`/assets/${payload.assetId}/subject-at`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x:payload.x,y:payload.y}),signal:AbortSignal.timeout(60000)})).json(); });
+ let regionVersion=0;
+ dataIpc.handle('pixelmend:region', async (event, assetId, rect, width) => { authorized(event);
+  if(!opaqueId(assetId)||![rect?.x,rect?.y,rect?.w,rect?.h,width].every(Number.isInteger))throw new Error('Geçersiz bölge');
+  const query=new URLSearchParams({x:rect.x,y:rect.y,w:rect.w,h:rect.h,width});
+  const bytes=await (await api(`/assets/${assetId}/region?${query}`)).arrayBuffer();
+  sources.set(`region/${assetId}`,bytes);return `pixelmend://region/${assetId}?v=${++regionVersion}`; });
  let developVersion=0;
  dataIpc.handle('pixelmend:develop-preview', async (event, assetId, settings) => { authorized(event);if(!opaqueId(assetId))throw new Error('Geçersiz görsel');
   const bytes=await (await api(`/assets/${assetId}/develop-preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)})).arrayBuffer();

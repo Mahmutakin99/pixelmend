@@ -42,6 +42,7 @@ export interface DesktopBridge {
   onAction(callback:(action:string)=>void):()=>void;
   saveImage(payload:{assetId:string;format?:ExportFormat;quality?:number;name?:string}):Promise<boolean>;
   removeBackground(assetId:string):Promise<AssetView>;
+  region(assetId:string,rect:{x:number;y:number;w:number;h:number},width:number):Promise<string>;
   developPreview(assetId:string,settings:DevelopSettings):Promise<string>;
   develop(assetId:string,settings:DevelopSettings):Promise<AssetView>;
   autoDevelop(assetId:string):Promise<Partial<DevelopSettings>>;

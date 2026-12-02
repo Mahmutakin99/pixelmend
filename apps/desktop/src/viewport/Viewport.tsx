@@ -34,6 +34,8 @@ type Props = {
   displaySize?: {width: number; height: number};
   /** Rendered inside the transformed canvas (e.g. the crop frame). */
   overlay?: ReactNode;
+  /** Fetch true-resolution pixels for a visible image region when zoomed past the preview. */
+  detail?(rect: {x: number; y: number; w: number; h: number}, width: number): Promise<string>;
   /** With a result showing: fraction (0..1) of the width that reveals the original. */
   compareSplit?: number | null;
   paint: Stroke[];
@@ -61,7 +63,8 @@ const editsText = (target: EventTarget | null) => target instanceof HTMLElement 
 export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(props, ref) {
   const stage = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const paintCanvas = useRef<HTMLCanvasElement>(null), liveCanvas = useRef<HTMLCanvasElement>(null), maskCanvas = useRef<HTMLCanvasElement>(null);
-  const ring = useRef<HTMLDivElement>(null), split = useRef<HTMLDivElement>(null);
+  const ring = useRef<HTMLDivElement>(null), split = useRef<HTMLDivElement>(null), detail = useRef<HTMLImageElement>(null);
+  const detailState = useRef({timer: 0 as ReturnType<typeof setTimeout> | 0, request: 0}).current;
   const latest = useRef(props);
   latest.current = props;
   const own = useRef(new CameraStore()).current;
@@ -89,6 +92,38 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     store.set({...camera, actual: camera.scale / actualPixelsScale(photo, fitted)});
     // Show crisp source pixels once each image pixel spans several screen pixels.
     element.dataset.pixelated = camera.scale * fitted.width / previewSize(photo.width, photo.height).width >= 3 ? 'true' : 'false';
+    scheduleDetail();
+  };
+  // Once each preview pixel spans more than one screen pixel, load the visible region at true resolution.
+  const scheduleDetail = () => {
+    clearTimeout(detailState.timer as ReturnType<typeof setTimeout>);
+    detailState.timer = setTimeout(loadDetail, 160);
+  };
+  const loadDetail = () => {
+    const image = detail.current, element = content.current, host = stage.current, {photo, detail: fetchDetail, displayUri} = latest.current;
+    if (!image || !element || !host) return;
+    const ratio = window.devicePixelRatio || 1;
+    const screenPerImage = state.camera.scale * state.fitted.width / photo.width * ratio;
+    if (!fetchDetail || displayUri || screenPerImage <= previewSize(photo.width, photo.height).scale * 1.05) { image.hidden = true; return; }
+    const rect = element.getBoundingClientRect(), view = host.getBoundingClientRect();
+    const left = Math.max(rect.left, view.left), top = Math.max(rect.top, view.top);
+    const right = Math.min(rect.right, view.right), bottom = Math.min(rect.bottom, view.bottom);
+    if (right <= left || bottom <= top) { image.hidden = true; return; }
+    const sx = photo.width / rect.width, sy = photo.height / rect.height;
+    const x = Math.max(0, Math.floor((left - rect.left) * sx)), y = Math.max(0, Math.floor((top - rect.top) * sy));
+    const w = Math.min(photo.width - x, Math.ceil((right - left) * sx) + 1), h = Math.min(photo.height - y, Math.ceil((bottom - top) * sy) + 1);
+    const width = Math.max(1, Math.min(w, Math.round((right - left) * ratio)));
+    const request = ++detailState.request;
+    fetchDetail({x, y, w, h}, width).then(uri => {
+      if (request !== detailState.request || !detail.current) return;
+      const target = detail.current;
+      target.onload = () => {
+        if (request !== detailState.request) return;
+        Object.assign(target.style, {left: `${x / photo.width * 100}%`, top: `${y / photo.height * 100}%`, width: `${w / photo.width * 100}%`, height: `${h / photo.height * 100}%`});
+        target.hidden = false;
+      };
+      target.src = uri;
+    }, () => {});
   };
   const schedule = () => {
     if (state.pending) return;
@@ -137,6 +172,8 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     }
     state.drawn = {paint: [], selection: []};
     state.committed.clear();
+    detailState.request++;
+    if (detail.current) detail.current.hidden = true;
     const key = `${props.photo.uri}:${width}x${height}`;
     if (state.photoKey.split(':').pop() !== `${width}x${height}` || !state.photoKey) state.camera = {scale: 1, x: 0, y: 0};
     state.photoKey = key;
@@ -337,6 +374,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     <div ref={stage} className="stage" data-editing={String(!!props.tool && props.enabled)} data-pick={String(props.tool?.mode === 'pick')} aria-label={props.label} role="application">
       <div ref={content} className="canvas" style={{['--split' as string]: String(props.compareSplit ?? .5)}}>
         <img src={props.displayUri || props.photo.uri} alt={props.label} draggable={false} />
+        <img ref={detail} className="detail" alt="" aria-hidden="true" draggable={false} hidden />
         {comparing && <img className="compare-original" src={props.photo.uri} alt="" aria-hidden="true" draggable={false} />}
         <canvas ref={paintCanvas} className="paint" hidden={showingResult} />
         <canvas ref={liveCanvas} className="live" hidden={showingResult} />

@@ -323,6 +323,34 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
             raise HTTPException(404, 'asset not found') from error
         return await run_in_threadpool(auto_settings, rgb)
 
+    @app.get('/assets/{asset_id}/region')
+    async def asset_region(asset_id: str, x: int, y: int, w: int, h: int, width: int,
+                           _: None = Depends(token_dependency)) -> Response:
+        """True-resolution pixels of a visible region, resized only to the requested screen width."""
+        from PIL import Image
+        try:
+            source = assets.get_image(asset_id)
+        except AssetNotFoundError as error:
+            raise HTTPException(404, 'asset not found') from error
+        if (w < 1 or h < 1 or x < 0 or y < 0 or x + w > source.width or y + h > source.height
+                or not 1 <= width <= 8192 or w * h > 64_000_000):
+            raise HTTPException(422, 'invalid region')
+
+        def render():
+            region = Image.fromarray(source.rgb[y:y + h, x:x + w])
+            if source.alpha is not None:
+                region.putalpha(Image.fromarray(source.alpha[y:y + h, x:x + w]))
+            if width < w:
+                region = region.resize((width, max(1, round(h * width / w))), Image.Resampling.LANCZOS)
+            encoded = BytesIO()
+            if source.alpha is not None:
+                region.save(encoded, format='PNG', compress_level=1)
+            else:
+                region.save(encoded, format='JPEG', quality=92, subsampling=0)
+            return encoded.getvalue(), 'image/png' if source.alpha is not None else 'image/jpeg'
+        data, media = await run_in_threadpool(render)
+        return Response(data, media_type=media)
+
     @app.delete("/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_asset(
         asset_id: str,

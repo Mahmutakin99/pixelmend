@@ -152,3 +152,19 @@ def test_preflight_reports_real_model_block_and_never_calls_it_installable(tmp_p
         assert missing.json()['reason']['code'] == 'model_absent'
         assert missing.json()['installation_available'] is True
 
+
+
+def test_region_returns_true_pixels_and_rejects_out_of_bounds():
+    data = BytesIO()
+    pixels = np.zeros((100, 200, 3), np.uint8)
+    pixels[40:60, 120:140] = (255, 0, 0)
+    Image.fromarray(pixels).save(data, format='PNG')
+    with TestClient(create_app(session_token='a' * 64), base_url='http://127.0.0.1',
+                    headers={'X-PixelMend-Token': 'a' * 64}) as client:
+        asset = client.post('/assets', files={'image': ('s.png', data.getvalue())}).json()
+        response = client.get(f"/assets/{asset['asset_id']}/region", params={'x': 110, 'y': 30, 'w': 40, 'h': 40, 'width': 40})
+        assert response.status_code == 200
+        region = np.asarray(Image.open(BytesIO(response.content)).convert('RGB'))
+        assert region.shape == (40, 40, 3) and region[20, 20, 0] > 200
+        bad = client.get(f"/assets/{asset['asset_id']}/region", params={'x': 190, 'y': 0, 'w': 40, 'h': 40, 'width': 40})
+        assert bad.status_code == 422

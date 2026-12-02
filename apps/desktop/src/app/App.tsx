@@ -92,6 +92,7 @@ function Workspace({editor}: {editor: Editor}) {
             enabled={!editor.blocked} sensitivity={editor.settings.zoomSensitivity}
             onStroke={(layer, stroke) => { if (!editor.commitStroke(layer, stroke)) viewport.current?.resync(); }}
             onPick={point => void editor.pickSubject(point)}
+            detail={(rect, width) => window.pixelmend.region(present.photo.id, rect, width)}
             label={t('viewport.label')} />
           <ActionBar editor={editor} />
           <ProcessingToast editor={editor} />

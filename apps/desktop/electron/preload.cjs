@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('pixelmend', {
   startJob: payload => ipcRenderer.invoke('pixelmend:start-job', payload), job: id => ipcRenderer.invoke('pixelmend:job', id),
   cancel: id => ipcRenderer.invoke('pixelmend:cancel', id),
   continueResult: (jobId, resultId) => ipcRenderer.invoke('pixelmend:continue-result', jobId, resultId),
+  region: (assetId, rect, width) => ipcRenderer.invoke('pixelmend:region', assetId, rect, width),
   developPreview: (assetId, settings) => ipcRenderer.invoke('pixelmend:develop-preview', assetId, settings),
   develop: (assetId, settings) => ipcRenderer.invoke('pixelmend:develop', assetId, settings),
   autoDevelop: assetId => ipcRenderer.invoke('pixelmend:auto-develop', assetId),
