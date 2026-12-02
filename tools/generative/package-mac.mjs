@@ -24,6 +24,9 @@ run(process.execPath,[path.join(desktop,'node_modules/vite/bin/vite.js'),'build'
 run(path.join(root,'engine/generative-runtime/.venv/bin/python'),[path.join(root,'tools/generative/runtime-licenses.py'),path.dirname(runtime)]);
 const builder=path.join(desktop,'node_modules/electron-builder/cli.js');
 const config=path.join(root,'tools/generative/electron-builder.cjs');
+// A published release folder is evidence; a rebuild with an unchanged version must never overwrite it.
+{const target=path.join(root,'.local-notes/generative/releases',JSON.parse(readFileSync(path.join(desktop,'package.json'))).version);
+ if(['github-digests.json','release-provenance.json'].some(name=>existsSync(path.join(target,name))))throw new Error(`Release ${path.basename(target)} is already published; bump the version in apps/desktop/package.json first`);}
 run(process.execPath,[builder,'--config',config,'--mac','--dir','--arm64','--publish','never']);
 const version=JSON.parse(readFileSync(path.join(desktop,'package.json'))).version;
 const output=path.join(root,'.local-notes/generative/releases',version);
