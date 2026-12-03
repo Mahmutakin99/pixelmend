@@ -1,6 +1,7 @@
 """Expose the loopback-only PixelMend sidecar HTTP boundary."""
 
 from io import BytesIO
+import shutil
 from pathlib import Path
 import tempfile
 import re
@@ -113,6 +114,14 @@ def create_app(*, session_token: str, diagnostics: bool = False) -> FastAPI:
         """Expose observed device facts without deriving unsupported budgets."""
         report = collect_capabilities().as_dict()
         report['policy'] = POLICY.as_dict()
+        try:
+            # The folder is created on first install; measure the volume it will live on.
+            target = get_models_dir()
+            while not target.exists() and target.parent != target:
+                target = target.parent
+            report['models_disk_free_bytes'] = shutil.disk_usage(target).free
+        except OSError:
+            report['models_disk_free_bytes'] = None
         report['generative'] = generative_capabilities(report['host_ram_total_bytes'], get_generative_runtime() is not None)
         native = getattr(app.state, 'native', None)
         available = bool(native and native.available)

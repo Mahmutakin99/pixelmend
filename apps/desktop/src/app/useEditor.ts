@@ -15,6 +15,7 @@ import {editsText} from '../text-focus';
 import {IDENTITY, isIdentity, uncroppedSize, type Develop} from '../develop';
 import type {Tool as ViewportTool} from '../viewport/Viewport';
 
+export type SettingsSection = 'general' | 'canvas' | 'models' | 'performance' | 'about';
 export type Mode = 'draw' | 'remove' | 'upscale' | 'text_edit' | 'background' | 'adjust';
 export type Notice = {id: number; text: string; tone: 'info' | 'success' | 'warning'};
 export type ErrorState = {title: string; message: string};
@@ -75,6 +76,8 @@ export function useEditor() {
   const [ratioLocked, setRatioLocked] = useState(true);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
+  const openSettings = (section: SettingsSection = 'general') => { setSettingsSection(section); setShowSettings(true); };
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showBatch, setShowBatch] = useState(false);
@@ -164,16 +167,31 @@ export function useEditor() {
     } catch (cause) { report('open', cause); }
   };
 
+  /** Opens a Home screen recent project; false when it could not be opened (moved, damaged). */
+  const openRecent = async (id: string) => {
+    if (blocked) return false;
+    try {
+      const result = await window.pixelmend.recentOpen(id);
+      if (result.kind === 'project') openDocument(parseDocument(result.document), true);
+      else openDocument(createDocument(asBlob(result.asset)), true);
+      return true;
+    } catch (cause) { report('open', cause); return false; }
+  };
+
   // Files opened from Finder or the Dock; only replace a document that has no unsaved work.
+  // Name of the file being opened from Finder, shown instead of Home while the engine starts.
+  const [opening, setOpening] = useState<string | null>(null);
   const openPending = async () => {
     if (blocked) return;
     if (docRef.current && isDocumentDirty(docRef.current, savedFingerprint.current)) { notify(t('notice.saveBeforeDrop'), 'warning'); return; }
+    if (!docRef.current) setOpening(await window.pixelmend.pendingName().catch(() => null));
     try {
       const result = await window.pixelmend.openPending();
       if (!result) return;
       if (result.kind === 'project') openDocument(parseDocument(result.document), true);
       else { openDocument(createDocument(asBlob(result.asset)), true); notify(t('notice.opened', {width: result.asset.width, height: result.asset.height})); }
-    } catch (cause) { report('open', cause); }
+    } catch (cause) { if (!closeIntent.current) report('open', cause); }
+    finally { setOpening(null); }
   };
   useEffect(() => { void openPending(); }, []);
 
@@ -270,15 +288,15 @@ export function useEditor() {
     if (!present || blocked || locked.current) return;
     if (op === 'remove' && !present.selection.some(s => s.mode === 'draw')) { report('remove', new Error('selection_required')); return; }
     if (op === 'remove' && removeMethod === 'flux') {
-      if (!fluxReady) { notify(t('notice.modelNotReady'), 'warning'); setShowSettings(true); return; }
+      if (!fluxReady) { notify(t('notice.modelNotReady'), 'warning'); openSettings('models'); return; }
       void gen.session.start({operation: 'text_edit', prompt: REMOVAL_PROMPT, promptLanguage: 'en',
         profile: accepted.includes('balanced') ? 'balanced' : 'low-resource',
         assetId: present.photo.id, selectionStrokes: present.selection, paintStrokes: present.paint, fillFirst: true});
       return;
     }
     if (op === 'upscale' && (!size || !targetIsValid(size.width, size.height, outputLimit))) { report('upscale', new Error('target_invalid')); return; }
-    if (op === 'upscale' && upscaleMethod === 'ai' && !upscaleReady) { notify(t('notice.modelNotReady'), 'warning'); setShowSettings(true); return; }
-    if (op === 'remove' && removeMethod === 'lama' && !removeReady) { notify(t('notice.modelNotReady'), 'warning'); setShowSettings(true); return; }
+    if (op === 'upscale' && upscaleMethod === 'ai' && !upscaleReady) { notify(t('notice.modelNotReady'), 'warning'); openSettings('models'); return; }
+    if (op === 'remove' && removeMethod === 'lama' && !removeReady) { notify(t('notice.modelNotReady'), 'warning'); openSettings('models'); return; }
     locked.current = true;
     setStarting(true);
     try {
@@ -473,7 +491,7 @@ export function useEditor() {
     if (action === 'undo') actions.current.doUndo();
     if (action === 'redo') actions.current.doRedo();
     if (action === 'request-close') requestClose.current();
-    if (action === 'settings') setShowSettings(true);
+    if (action === 'settings') openSettings();
     const current = actions.current;
     if (action === 'open-image') void current.openImage();
     if (action === 'open-project') void current.openProject();
@@ -524,8 +542,8 @@ export function useEditor() {
     removeMethod, setRemoveMethod, upscaleMethod, setUpscaleMethod, enhancement, setEnhancement,
     target, setTarget, ratioLocked, setRatioLocked, updateTarget, outputLimit, preserveTarget,
     selectedUpscaleId, selectedRemoveId, upscaleReady, removeReady, modelsPreparing, setRemoveTier, setUpscaleTier,
-    generateOpen, setGenerateOpen, showSettings, setShowSettings, showShortcuts, setShowShortcuts, showExport, setShowExport, showBatch, setShowBatch,
-    exitPrompt, setExitPrompt, cancelExit, leave, requestHome,
+    generateOpen, setGenerateOpen, showSettings, setShowSettings, settingsSection, openSettings, openRecent, showShortcuts, setShowShortcuts, showExport, setShowExport, showBatch, setShowBatch,
+    exitPrompt, setExitPrompt, cancelExit, leave, requestHome, opening,
     openImage, openProject, importDropped, commitStroke, clearSelection, doUndo, doRedo,
     develop, setDevelop, resetDevelop, developIdentity, developUri, developSize, autoDevelop, applyDevelop,
     fluxReady, run, cancelJob, pickSubject, removeBackground, subjectBusy, subjectsAvailable, applyPreview, discardPreview, startGenerative, requestGenerated,

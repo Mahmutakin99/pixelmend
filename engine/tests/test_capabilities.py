@@ -54,3 +54,14 @@ def test_generative_capability_requires_supported_host_and_separate_runtime(monk
     monkeypatch.setattr(capabilities.platform,'machine',lambda:'arm64')
     monkeypatch.setattr(capabilities.platform,'mac_ver',lambda:('14.7',(),''))
     assert not capabilities.generative_capabilities(16*1024**3,True)['platform_supported']
+
+
+def test_capabilities_read_apple_gpu_core_count(monkeypatch):
+    import pixelmend_engine.capabilities as capabilities
+    capabilities._mac_gpu_core_count.cache_clear()
+    monkeypatch.setattr(capabilities.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout='  "gpu-core-count" = 10\n'))
+    assert capabilities._mac_gpu_core_count() == 10
+    capabilities._mac_gpu_core_count.cache_clear()
+    monkeypatch.setattr(capabilities.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout=''))
+    assert capabilities._mac_gpu_core_count() is None
+    capabilities._mac_gpu_core_count.cache_clear()

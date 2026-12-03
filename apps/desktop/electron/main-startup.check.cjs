@@ -8,9 +8,9 @@ const {createRequire} = require('node:module');
 
 // Exercise the real main process and IPC registration. Electron/child I/O are
 // boundaries here; the native E2E suite additionally exercises real windows.
-function launch({smoke = false, fail = false, diagnosticFailure = false, stallShutdown = false, projectFixture} = {}) {
+function launch({smoke = false, fail = false, diagnosticFailure = false, stallShutdown = false, projectFixture, argv = []} = {}) {
   const app = new EventEmitter();
-  const windows = [], handlers = new Map(), errors = [], exits = [];
+  const windows = [], handlers = new Map(), errors = [], exits = [], relaunches = [];
   let readyCallback, releaseHealth, protocolHandler;
   let failureRecorded=false;
   const health = new Promise(resolve => {releaseHealth = resolve;});
@@ -20,7 +20,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     whenReady: () => ({then(fn) {readyCallback = fn;return {catch(fn) {errors.push(fn);}};}}),
     getPath: () => '/tmp/pixelmend-startup-fixture',
     setPath() {},
-    quit: () => exits.push('quit'), exit: code => exits.push(code),
+    quit: () => exits.push('quit'), exit: code => exits.push(code), relaunch: options => relaunches.push(options),
   });
   class BrowserWindow extends EventEmitter {
     constructor() {super();this.webContents = new EventEmitter();Object.assign(this.webContents, {id:1,isDestroyed:()=>false,send(){},setWindowOpenHandler(handler){this.windowOpenHandler=handler;}});windows.push(this);}
@@ -42,7 +42,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
   const context = {require:name => name==='electron' ? electron : name==='child_process' ? {spawn:()=>{spawns.count++;return child;}}
     : name==='fs'&&projectFixture ? {...fs,...projectFixture.fs} : name==='./diagnostic-host.cjs'&&diagnosticFailure ? {createDiagnosticHost:async()=>diagnosticHost} : localRequire(name),
     __dirname,Buffer,Response,FormData,Blob,AbortSignal,setTimeout,clearTimeout,console,
-    process:{argv:diagnosticFailure?['--self-test','--self-test-auto']:[],env:smoke?{PIXELMEND_CI_SMOKE:'1'}:{},platform:'darwin',resourcesPath:'/app/resources'},
+    process:{argv:diagnosticFailure?['--self-test','--self-test-auto']:['/app/PixelMend',...argv],env:smoke?{PIXELMEND_CI_SMOKE:'1'}:{},platform:'darwin',resourcesPath:'/app/resources'},
     fetch:async (url,options)=>{
       if(projectFixture?.api){const response=await projectFixture.api(new URL(url).pathname,options);if(response)return response;}
       if(url.endsWith('/health')) {await health;if(fail)throw new Error('fixture startup failure');return Response.json({status:'ok'});}
@@ -52,7 +52,7 @@ function launch({smoke = false, fail = false, diagnosticFailure = false, stallSh
     }};
   vm.runInNewContext(fs.readFileSync(filename,'utf8'),context,{filename});
   const startup = readyCallback().catch(errors[0]);
-  return {app,windows,handlers,child,spawns,exits,startup,failed:()=>failureRecorded,release:()=>releaseHealth(),
+  return {app,windows,handlers,child,spawns,exits,relaunches,startup,failed:()=>failureRecorded,release:()=>releaseHealth(),
     protocol:request=>protocolHandler(request),port:()=>child.stdout.emit('data',Buffer.from('{"port":12345}\n'))};
 }
 
@@ -174,4 +174,64 @@ test('an engine crash after startup restarts it and tells the renderer',async()=
  assert.equal(fixture.spawns.count,1);
  fixture.child.emit('exit');
  assert.equal(fixture.spawns.count,2);
+});
+
+test('quitting while a double-clicked file loads cancels it without relaunching',async()=>{
+ const fsp=require('node:fs/promises'),os=require('node:os');
+ const folder=await fsp.mkdtemp(path.join(os.tmpdir(),'pixelmend-reopen-'));const file=path.join(folder,'Saved.pixelmend');await fsp.writeFile(file,'zip');
+ const fixture=launch({argv:['--user-data-dir=/tmp/profile']});
+ try{
+  fixture.port();fixture.release();await fixture.startup;const event={sender:fixture.windows[0].webContents};
+  // Finder hands the file to the quitting instance: the renderer already approved closing and the engine is stopping.
+  fixture.app.emit('open-file',{preventDefault(){}},file);
+  fixture.handlers.get('pixelmend:confirm-close')(event);
+  fixture.app.emit('before-quit',{preventDefault(){}});
+  await assert.rejects(fixture.handlers.get('pixelmend:open-pending')(event),/Motor kapanıyor/);
+  fixture.app.emit('will-quit',{preventDefault(){}});
+  assert.equal(fixture.relaunches.length,0);
+ }finally{await fsp.rm(folder,{recursive:true,force:true});}
+});
+
+test('a file still waiting at an ordinary quit does not relaunch the app',async()=>{
+ const fsp=require('node:fs/promises'),os=require('node:os');
+ const folder=await fsp.mkdtemp(path.join(os.tmpdir(),'pixelmend-waiting-'));const file=path.join(folder,'Waiting.pixelmend');await fsp.writeFile(file,'zip');
+ const fixture=launch();
+ try{
+  fixture.port();fixture.release();await fixture.startup;const event={sender:fixture.windows[0].webContents};
+  // The renderer leaves it queued (unsaved work); the user then quits.
+  fixture.app.emit('open-file',{preventDefault(){}},file);
+  fixture.handlers.get('pixelmend:confirm-close')(event);
+  fixture.app.emit('before-quit',{preventDefault(){}});
+  fixture.app.emit('will-quit',{preventDefault(){}});
+  assert.equal(fixture.relaunches.length,0);
+ }finally{await fsp.rm(folder,{recursive:true,force:true});}
+});
+
+test('files on the command line open at startup; other arguments are ignored',async()=>{
+ const fsp=require('node:fs/promises'),os=require('node:os');
+ const folder=await fsp.mkdtemp(path.join(os.tmpdir(),'pixelmend-argv-'));const photo=path.join(folder,'photo.png');await fsp.writeFile(photo,'synthetic photo');
+ const fixture=launch({argv:[folder,'--user-data-dir=/tmp/profile',photo],projectFixture:{api:async route=>{
+  if(route==='/assets')return Response.json({asset_id:'c'.repeat(32),width:16,height:16});
+  if(route.startsWith('/assets/'))return new Response('synthetic photo');
+ }}});
+ try{
+  fixture.port();fixture.release();await fixture.startup;const event={sender:fixture.windows[0].webContents};
+  const opened=await fixture.handlers.get('pixelmend:open-pending')(event);
+  assert.equal(opened?.kind,'image');
+  assert.equal(await fixture.handlers.get('pixelmend:open-pending')(event),null);
+  fixture.app.emit('will-quit',{preventDefault(){}});
+  assert.equal(fixture.relaunches.length,0);
+ }finally{await fsp.rm(folder,{recursive:true,force:true});}
+});
+
+test('a file arriving after quit began is not queued for the closing window but reopens',async()=>{
+ const fixture=launch();
+ fixture.port();fixture.release();await fixture.startup;const event={sender:fixture.windows[0].webContents};
+ const sent=[];fixture.windows[0].webContents.send=(channel,action)=>sent.push(action);
+ fixture.handlers.get('pixelmend:confirm-close')(event);
+ fixture.app.emit('open-file',{preventDefault(){}},'/Users/someone/Late.pixelmend');
+ assert.equal(await fixture.handlers.get('pixelmend:open-pending')(event),null);
+ assert.deepEqual(sent,[]);
+ fixture.app.emit('will-quit',{preventDefault(){}});
+ assert.deepEqual(JSON.parse(JSON.stringify(fixture.relaunches)),[{args:['/Users/someone/Late.pixelmend']}]);
 });

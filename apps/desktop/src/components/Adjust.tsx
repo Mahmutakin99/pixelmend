@@ -2,6 +2,7 @@ import {useRef} from 'react';
 import type {Editor} from '../app/useEditor';
 import {aspectCrop, uncroppedSize} from '../develop';
 import {t} from '../i18n';
+import {Card, Section} from './Panel';
 import {Icon} from './Icons';
 
 type Crop = [number, number, number, number];
@@ -24,10 +25,12 @@ export function AdjustPanel({editor}: {editor: Editor}) {
   const d = editor.develop, photo = editor.present!.photo;
   const size = uncroppedSize(photo, d);
   return (
-    <section className="panel">
-      <h2>{t('adjust.title')}</h2>
-      <div className="adjust-group">
-        <span className="section-label">{t('adjust.geometry')}</span>
+    <Section title={t('adjust.title')}
+      action={<div className="button-row">
+        <button className="secondary-button" disabled={editor.developIdentity} onClick={editor.resetDevelop}>{t('adjust.reset')}</button>
+        <button className="primary-button" disabled={editor.developIdentity || editor.blocked} onClick={() => void editor.applyDevelop()}>{t('preview.apply')}</button>
+      </div>}>
+      <Card title={t('adjust.geometry')}>
         <div className="button-row three">
           <button className="secondary-button" title={t('adjust.rotateLeft')} aria-label={t('adjust.rotateLeft')} onClick={() => editor.setDevelop({rotate: ((d.rotate + 270) % 360) as 0, crop: null})}><Icon name="undo" size={16} /></button>
           <button className="secondary-button" title={t('adjust.rotateRight')} aria-label={t('adjust.rotateRight')} onClick={() => editor.setDevelop({rotate: ((d.rotate + 90) % 360) as 0, crop: null})}><Icon name="redo" size={16} /></button>
@@ -44,25 +47,19 @@ export function AdjustPanel({editor}: {editor: Editor}) {
           ))}
         </div>
         <p className="hint">{t('adjust.cropHint')}</p>
-      </div>
-      <div className="adjust-group">
-        <div className="slider-head"><span className="section-label">{t('adjust.light')}</span><button className="link-button" onClick={() => void editor.autoDevelop()}>{t('adjust.auto')}</button></div>
+      </Card>
+      <Card title={t('adjust.light')} extra={<button className="link-button" onClick={() => void editor.autoDevelop()}>{t('adjust.auto')}</button>}>
         <Tone editor={editor} name="exposure" label={t('adjust.exposure')} min={-3} max={3} step={.05} />
         <Tone editor={editor} name="contrast" label={t('adjust.contrast')} />
         <Tone editor={editor} name="highlights" label={t('adjust.highlights')} />
         <Tone editor={editor} name="shadows" label={t('adjust.shadows')} />
-      </div>
-      <div className="adjust-group">
-        <span className="section-label">{t('adjust.color')}</span>
+      </Card>
+      <Card title={t('adjust.color')}>
         <Tone editor={editor} name="saturation" label={t('adjust.saturation')} />
         <Tone editor={editor} name="temperature" label={t('adjust.temperature')} />
         <Tone editor={editor} name="tint" label={t('adjust.tint')} />
-      </div>
-      <div className="button-row">
-        <button className="secondary-button" disabled={editor.developIdentity} onClick={editor.resetDevelop}>{t('adjust.reset')}</button>
-        <button className="primary-button" disabled={editor.developIdentity || editor.blocked} onClick={() => void editor.applyDevelop()}>{t('preview.apply')}</button>
-      </div>
-    </section>
+      </Card>
+    </Section>
   );
 }
 

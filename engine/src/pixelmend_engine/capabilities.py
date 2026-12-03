@@ -2,6 +2,7 @@
 
 import os
 import platform
+import re
 import subprocess
 from dataclasses import asdict, dataclass
 from functools import lru_cache
@@ -17,6 +18,7 @@ class AcceleratorCapabilities:
     memory_kind: str
     device_budget_bytes: int | None
     device_headroom_bytes: int | None
+    gpu_core_count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +70,18 @@ def _mac_sysctl(key: str) -> str | None:
     return value or None
 
 
+@lru_cache(maxsize=1)
+def _mac_gpu_core_count() -> int | None:
+    """Apple Silicon reports its GPU core count in the IORegistry; other GPUs stay unknown."""
+    try:
+        output = subprocess.run(['ioreg', '-rc', 'AGXAccelerator', '-d1'], check=True, capture_output=True,
+                                text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r'"gpu-core-count" = (\d+)', output)
+    return int(match.group(1)) if match else None
+
+
 def collect_capabilities() -> Capabilities:
     """Collect measurable host facts and preserve unavailable accelerator data."""
     memory = psutil.virtual_memory()
@@ -86,6 +100,7 @@ def collect_capabilities() -> Capabilities:
             memory_kind="unified" if identity and is_macos else "unknown",
             device_budget_bytes=None,
             device_headroom_bytes=None,
+            gpu_core_count=_mac_gpu_core_count() if is_macos else None,
         ),
         execution_providers=available_execution_providers(),
     )

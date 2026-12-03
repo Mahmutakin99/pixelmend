@@ -19,7 +19,8 @@ export type Capabilities = {
     minimum_macos_major:number;runtime:'mlx';translation_runtime:'ctranslate2';accepted_profiles:string[]};
   host_ram_total_bytes:number|null;host_ram_available_bytes:number|null;cpu_count:number|null;
   execution_providers:string[];
-  accelerator:{identity:string|null;memory_kind:string;device_budget_bytes:number|null;device_headroom_bytes:number|null};
+  accelerator:{identity:string|null;memory_kind:string;device_budget_bytes:number|null;device_headroom_bytes:number|null;gpu_core_count?:number|null};
+  models_disk_free_bytes?:number|null;
   native?:{subjects:boolean;heic:boolean};
   policy:{max_output_pixels:number;max_result_bytes?:number;max_ai_intermediate_pixels?:number};
 };
@@ -43,4 +44,32 @@ export function allowedActions(model:ModelView):ModelAction[] {
 }
 export function formatBytes(value:number|null|undefined) {
   return value == null ? 'Ölçülmedi' : `${(value/1024/1024).toFixed(1)} MiB`;
+}
+
+const GIB = 1024 ** 3;
+const verified = (model:ModelView) => !!(model.verified_manifest ?? model.published);
+/** Installed on disk (usable now, or waiting for its first check). */
+export const isInstalled = (model:ModelView) => model.state === 'ready' || model.state === 'installed';
+/** A download, check or removal is under way. */
+export const isBusy = (model:ModelView) => ['waiting','downloading','verifying','installing','probing','cancelling','deleting'].includes(model.state);
+export const isRemovable = (model:ModelView) => allowedActions(model).includes('delete');
+/** Lower memory or the low-resource mode gets the light tier; everything else gets the everyday tier. */
+export function recommendedTier(capabilities:Capabilities|undefined, mode:'automatic'|'low-resource'):'fast'|'balanced' {
+  const ram = capabilities?.host_ram_total_bytes;
+  return mode === 'low-resource' || (ram != null && ram < 8 * GIB) ? 'fast' : 'balanced';
+}
+/** One published model per everyday operation; unmeasured "advanced" models are never offered. */
+export function recommendModels(models:ModelView[], capabilities:Capabilities|undefined, mode:'automatic'|'low-resource') {
+  const tier = recommendedTier(capabilities, mode);
+  return (['remove','upscale'] as const).flatMap(operation => models.filter(model => model.operation === operation && model.tier === tier && !model.runtime && verified(model)).slice(0, 1));
+}
+/** FLUX and the Turkish prompt translator, only where the host meets the generative gate. */
+export const generativeBundle = (models:ModelView[], capabilities:Capabilities|undefined) =>
+  capabilities?.generative?.platform_supported ? models.filter(model => model.operation === 'generative' && verified(model)) : [];
+/** Bytes still to download; free space keeps a 1 GiB reserve, as the engine does. */
+export const downloadBytes = (models:ModelView[]) => models.filter(model => !isInstalled(model)).reduce((sum, model) => sum + (model.size_bytes ?? 0), 0);
+export const fitsOnDisk = (bytes:number, capabilities:Capabilities|undefined) => capabilities?.models_disk_free_bytes == null || capabilities.models_disk_free_bytes >= bytes + GIB;
+export function formatSize(value:number|null|undefined) {
+  if (value == null) return '—';
+  return value >= GIB ? `${(value / GIB).toFixed(1)} GB` : `${Math.max(1, Math.round(value / 1024 ** 2))} MB`;
 }

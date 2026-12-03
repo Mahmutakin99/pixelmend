@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, protocol, Menu } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, protocol, Menu, nativeImage, shell } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -25,6 +25,7 @@ if (process.env.PIXELMEND_CI_SMOKE === '1') {
 }
 let modelEvents;
 let allowClose=false; let shutdownComplete=false; let shuttingDown=false;
+const IMAGE_EXTENSIONS=['png','jpg','jpeg','webp','tif','tiff','heic','heif','avif'];
 let engine; let engineReady; let token; let mainWindow; let projectFile; let projectAssetId; const sources = new Map();
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { language: 'tr', theme: 'system', maskColor: '#ff3b6b', maskOpacity: .42, zoomSensitivity: 1.5, removeModelTier: 'balanced', upscaleModelTier: 'balanced', performanceMode: 'automatic' };
@@ -160,7 +161,6 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  const generative = registerGenerativeIpc(dataIpc,api,sender=>sender===mainWindow?.webContents,sources,ownership);
  const requireJob = (event,id,result) => {if(event.sender!==mainWindow.webContents||!opaqueId(id)||result!==undefined&&!opaqueId(result))throw new Error('Geçersiz iş');ownership.requireJob(id);};
  window.webContents.on('did-start-loading', () => {modelEvents.unsubscribe(window.webContents);void generative.reset().catch(error=>console.error(error));});
- const IMAGE_EXTENSIONS=['png','jpg','jpeg','webp','tif','tiff','heic','heif','avif'];
  // Streams the file instead of reading it synchronously into the main process.
  const importImageFile=async file=>{const form=new FormData();form.append('image',await fs.openAsBlob(file),path.basename(file));const size=fs.statSync(file).size;const asset=await (await api('/assets',{method:'POST',body:form,signal:AbortSignal.timeout(30000+Math.ceil(size/(4*1024*1024))*1000)})).json();app.addRecentDocument?.(file);return adoptAsset(asset);};
  dataIpc.handle('pixelmend:open-image', async (event) => { authorized(event); const result=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'Images',extensions:IMAGE_EXTENSIONS}]}); if(result.canceled) return null; return importImageFile(result.filePaths[0]); });
@@ -253,9 +253,14 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
    let destination=!saveAs&&document.original.id===projectAssetId?projectFile:undefined;
    if(!destination){const chosen=await dialog.showSaveDialog(window,{defaultPath:'PixelMend.pixelmend',filters:[{name:'PixelMend proje',extensions:['pixelmend']}]});if(chosen.canceled)return false;destination=chosen.filePath;}
    await writeProject(destination,document,async(photo,{signal})=>require('node:stream').Readable.fromWeb((await api(`/assets/${photo.id}/export?format=PNG`,{signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])})).body));
-   projectFile=destination;projectAssetId=document.original.id;return true;
+   projectFile=destination;projectAssetId=document.original.id;app.addRecentDocument?.(destination);rememberProject(destination,document);return true;
   }finally{await release();}
  });
+ // Home screen recent projects: a 320 px JPEG from the preview the editor already holds.
+ const recent=require('./recent.cjs').createRecent({dir:path.join(app.getPath('userData'),'recent'),fs});
+ const rememberProject=(file,document)=>{try{const photo=document.history.present.photo,bytes=sources.get(`asset/${photo.id}`);
+  const image=bytes&&nativeImage?nativeImage.createFromBuffer(Buffer.from(bytes)):null;
+  recent.add(file,{width:photo.width,height:photo.height,thumbnail:image&&!image.isEmpty()?image.resize({width:320,quality:'good'}).toJPEG(80):undefined});}catch(error){console.error(error);}};
  const openProjectFile=async file=>{
   const capabilities=await (await api('/capabilities')).json();
   const document=await readProject(file,async entry=>{
@@ -263,7 +268,7 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
    const asset=await adoptAsset(await (await api('/assets',{method:'POST',body:form})).json());
    return {id:asset.asset_id,uri:asset.preview,width:asset.width,height:asset.height};
   },id=>ownership.disposeAsset(id),{maxPhotoBytes:Math.max(256*1024**2,(capabilities.policy?.max_output_pixels??200000000)*4+16*1024**2)});
-  projectFile=file;projectAssetId=document.original.id;app.addRecentDocument?.(file);return document;
+  projectFile=file;projectAssetId=document.original.id;app.addRecentDocument?.(file);rememberProject(file,document);return document;
  };
  dataIpc.handle('pixelmend:open-project', async event => {
   authorized(event);const chosen=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PixelMend proje',extensions:['pixelmend']}]});if(chosen.canceled)return null;
@@ -279,7 +284,16 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  };
  // Drag and drop: only absolute paths to regular files with an allowed extension.
  dataIpc.handle('pixelmend:import-dropped', async (event, file) => {authorized(event);return importPath(file);});
- dataIpc.handle('pixelmend:open-pending', async event => {authorized(event);const file=pendingOpens.shift();return file?importPath(file):null;});
+ // A quit during the import cancels it: the user asked to leave, so the app must not come back.
+ dataIpc.handle('pixelmend:open-pending', async event => {authorized(event);const file=pendingOpens.shift();if(!file)return null;return importPath(file);});
+ ipcMain.handle('pixelmend:pending-name',event=>{authorized(event);return pendingOpens.length&&!quitting()?path.basename(pendingOpens[0]):null;});
+ ipcMain.handle('pixelmend:recent-list',event=>{authorized(event);return recent.list();});
+ dataIpc.handle('pixelmend:recent-open',async(event,id)=>{authorized(event);const file=typeof id==='string'?recent.file(id):null;if(!file)throw new Error('import_invalid');return importPath(file);});
+ ipcMain.handle('pixelmend:recent-menu',(event,id,labels)=>{authorized(event);const file=typeof id==='string'?recent.file(id):null;
+  if(!file||![labels?.open,labels?.reveal,labels?.remove].every(label=>typeof label==='string'&&label.length<80))return null;
+  return new Promise(resolve=>{let chosen=null;
+   Menu.buildFromTemplate([{label:labels.open,click:()=>{chosen='open';}},{label:labels.reveal,click:()=>{shell.showItemInFolder(file);}},{type:'separator'},{label:labels.remove,click:()=>{recent.remove(id);chosen='removed';}}])
+    .popup({window:mainWindow,callback:()=>setImmediate(()=>resolve(chosen))});});});
  ipcMain.on('pixelmend:document-state',(event,value)=>{if(event.sender!==mainWindow?.webContents)return;
   mainWindow.setDocumentEdited?.(!!value?.dirty);mainWindow.setRepresentedFilename?.(value?.open&&projectFile?projectFile:'');});
  ipcMain.on('pixelmend:progress',(event,value)=>{if(event.sender!==mainWindow?.webContents)return;
@@ -313,10 +327,16 @@ app.whenReady().then(async () => { if(!ownsApplication){await dialog.showMessage
  });
 app.on('window-all-closed',()=>app.quit());
 // Finder "Open With", Dock drops and double-clicked .pixelmend files arrive here, possibly before the window exists.
-const pendingOpens=[];
-app.on('open-file',(event,file)=>{event.preventDefault();pendingOpens.push(file);mainWindow?.webContents.send('pixelmend:action','open-requested');});
+// A relaunch, Windows and Linux pass the files on the command line instead.
+const openable=value=>{try{return typeof value==='string'&&path.isAbsolute(value)&&['pixelmend',...IMAGE_EXTENSIONS].includes(path.extname(value).slice(1).toLowerCase())&&fs.statSync(value).isFile();}catch{return false;}};
+const pendingOpens=process.argv.slice(1).filter(openable);
+const quitting=()=>allowClose||shuttingDown||shutdownComplete;
+// Files Finder hands to this instance after quit began; a fresh instance opens them.
+const reopenAfterQuit=[];
+app.on('open-file',(event,file)=>{event.preventDefault();if(quitting()){reopenAfterQuit.push(file);return;}pendingOpens.push(file);mainWindow?.webContents.send('pixelmend:action','open-requested');});
 app.on('second-instance',(_event,argv)=>{if(!mainWindow||mainWindow.isDestroyed())return;if(mainWindow.isMinimized())mainWindow.restore();mainWindow.focus();
-  for(const value of argv.slice(1))if(path.isAbsolute(value)&&fs.existsSync(value)){pendingOpens.push(value);mainWindow.webContents.send('pixelmend:action','open-requested');}});
+  for(const value of argv.slice(1))if(openable(value)){pendingOpens.push(value);mainWindow.webContents.send('pixelmend:action','open-requested');}});
+app.on('will-quit',()=>{if(reopenAfterQuit.length)app.relaunch({args:[...process.argv.slice(1).filter(value=>!openable(value)),...reopenAfterQuit]});});
 // Do not stop the engine until the renderer has resolved unsaved changes.
 app.on('before-quit', event => {
   if (!allowClose && mainWindow && !mainWindow.isDestroyed()) {

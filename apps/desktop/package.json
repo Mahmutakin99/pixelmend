@@ -1,6 +1,6 @@
 {
   "name": "pixelmend",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-alpha.4",
   "private": true,
   "description": "Local photo repair and image enhancement desktop application",
   "homepage": "https://github.com/Mahmutakin99/pixelmend",
@@ -65,13 +65,6 @@
     ],
     "fileAssociations": [
       {
-        "ext": "pixelmend",
-        "name": "PixelMend Project",
-        "description": "PixelMend Project",
-        "role": "Editor",
-        "rank": "Owner"
-      },
-      {
         "ext": ["png", "jpg", "jpeg", "heic", "heif", "avif", "webp", "tif", "tiff"],
         "name": "Image",
         "role": "Editor",
@@ -80,6 +73,12 @@
     ],
     "mac": {
       "icon": "build/icon.icns",
+      "extraResources": [
+        {
+          "from": "build/project.icns",
+          "to": "project.icns"
+        }
+      ],
       "extraFiles": [
         {
           "from": "../../native/PixelMendNative/.build/release/pixelmend-native",
@@ -91,15 +90,44 @@
         "zip"
       ],
       "identity": null,
-      "category": "public.app-category.photography"
+      "category": "public.app-category.photography",
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "PixelMend Project",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": ["com.mahmutakin.pixelmend.project"],
+            "CFBundleTypeIconFile": "project.icns"
+          }
+        ],
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.mahmutakin.pixelmend.project",
+            "UTTypeDescription": "PixelMend Project",
+            "UTTypeConformsTo": ["public.data", "public.content"],
+            "UTTypeIconFile": "project.icns",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": ["pixelmend"],
+              "public.mime-type": ["application/x-pixelmend"]
+            }
+          }
+        ]
+      }
     },
     "win": {
       "icon": "build/icon.ico",
+      "fileAssociations": [
+        {"ext": "pixelmend", "name": "PixelMend Project", "description": "PixelMend Project", "role": "Editor", "rank": "Owner", "icon": "build/project.ico"}
+      ],
       "target": ["nsis"]
     },
     "linux": {
       "icon": "build/icons",
       "category": "Graphics",
+      "fileAssociations": [
+        {"ext": "pixelmend", "name": "PixelMend Project", "description": "PixelMend Project", "role": "Editor", "rank": "Owner", "icon": "build/project.png"}
+      ],
       "target": ["AppImage", "deb"]
     },
     "deb": {

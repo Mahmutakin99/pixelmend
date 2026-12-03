@@ -88,6 +88,8 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
     element.style.width = `${fitted.width}px`;
     element.style.height = `${fitted.height}px`;
     element.style.transform = `translate(-50%, -50%) translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    // Controls inside the zoomed canvas (compare handle) keep their on-screen size.
+    element.style.setProperty('--unzoom', String(1 / camera.scale));
     const photo = latest.current.photo;
     store.set({...camera, actual: camera.scale / actualPixelsScale(photo, fitted)});
     // Show crisp source pixels once each image pixel spans several screen pixels.
@@ -183,6 +185,12 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(prop
   }, [props.photo.width, props.photo.height]);
 
   useEffect(() => { measure(); }, [props.displaySize?.width, props.displaySize?.height]);
+  // The detail layer holds the photo's own pixels: drop it the moment a result shows, reload it when the result goes.
+  useEffect(() => {
+    detailState.request++;
+    if (detail.current) detail.current.hidden = true;
+    scheduleDetail();
+  }, [props.displayUri]);
   useEffect(() => { replay('paint', props.paint); }, [props.paint]);
   useEffect(() => { replay('selection', props.selection); }, [props.selection]);
 

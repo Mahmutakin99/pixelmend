@@ -3,12 +3,9 @@ import {t} from './i18n';
 import {allowedActions, formatBytes, type Capabilities, type ModelAction, type ModelView} from './models';
 import {normalizePreferences, type PixelMendPreferences} from './preferences';
 import type {Preferences} from './bridge';
+import {ModelAdvisor} from './components/ModelAdvisor';
 
 const stateLabels = (): Record<string, string> => ({waiting:t('models.state.waiting'), cancelling:t('models.state.cancelling'), cancelled:t('models.state.cancelled'), absent: t('models.state.absent'), unavailable: t('models.state.pending'), missing: t('models.state.absent'), downloading: t('models.state.downloading'), verifying: t('models.state.verifying'), installed: t('models.state.installed'), ready: t('models.state.ready'), failed: t('models.state.failed'), error: t('models.state.failed'), probing: t('models.state.probing'), deleting: t('models.state.deleting')});
-const tierCopy = () => ({
-  fast: {title: t('models.fast'), copy: t('models.tier.fastCopy')},
-  balanced: {title: t('models.balanced'), copy: t('models.tier.balancedCopy')},
-}) as const;
 type Section = 'general' | 'canvas' | 'models' | 'performance' | 'about';
 
 export function ModelCard({model, refresh}: {model: ModelView; refresh: () => void}) {
@@ -46,8 +43,8 @@ export function ModelCard({model, refresh}: {model: ModelView; refresh: () => vo
   </article>;
 }
 
-export function Settings({value, close, set, models, capabilities, refresh, error, onZoomSensitivity = () => {}}: {value: Preferences | undefined; close: () => void; set: (v: Preferences) => void; models: ModelView[]; capabilities: Capabilities | undefined; refresh: () => void; error: string; onZoomSensitivity?: (value: number) => void}) {
-  const [section, setSection] = useState<Section>('general');
+export function Settings({value, close, set, models, capabilities, refresh, error, onZoomSensitivity = () => {}, initialSection = 'general'}: {initialSection?: Section; value: Preferences | undefined; close: () => void; set: (v: Preferences) => void; models: ModelView[]; capabilities: Capabilities | undefined; refresh: () => void; error: string; onZoomSensitivity?: (value: number) => void}) {
+  const [section, setSection] = useState<Section>(initialSection);
   const [settingsError, setSettingsError] = useState('');
   const v = normalizePreferences(value || {});
   const update = async (next: PixelMendPreferences) => {
@@ -56,17 +53,20 @@ export function Settings({value, close, set, models, capabilities, refresh, erro
   };
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [close]);
   const nav: Array<[Section, string]> = [['general', t('settings.general')], ['canvas', t('settings.canvas')], ['models', t('settings.models')], ['performance', t('settings.performance')], ['about', t('settings.about')]];
-  return <section className="settings-page" aria-label={t('toolbar.settings')}>
-    <header className="settings-header"><div><p className="eyebrow">PixelMend</p><h1>{t('toolbar.settings')}</h1></div><button onClick={close}>{t('common.done')}</button></header>
+  // A sheet over the window: the backdrop is a no-drag layer, so title-bar drag regions never swallow its clicks.
+  return <div className="settings-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) close(); }}>
+   <section className="settings-page" role="dialog" aria-modal="true" aria-label={t('toolbar.settings')}>
+    <header className="settings-header"><h1>{t('toolbar.settings')}</h1><button className="primary-button" onClick={close}>{t('common.done')}</button></header>
     <div className="settings-layout"><nav className="settings-nav" aria-label={t('settings.sections')}>{nav.map(([id, label]) => <button key={id} className={section === id ? 'selected' : ''} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>{label}</button>)}</nav>
       <main className="settings-content">
         {section === 'general' && <section className="settings-section"><h2>{t('settings.general')}</h2><p>{t('settings.generalHint')}</p><label className="setting-row"><span><strong>{t('settings.theme')}</strong><small>{t('settings.themeHint')}</small></span><select value={v.theme} onChange={event => update({...v, theme: event.target.value})}><option value="system">{t('settings.system')}</option><option value="dark">{t('settings.dark')}</option><option value="light">{t('settings.light')}</option></select></label><label className="setting-row"><span><strong>{t('settings.language')}</strong><small>{t('settings.languageHint')}</small></span><select aria-label={t('settings.language')} value={v.language} onChange={event => update({...v, language: event.target.value})}><option value="system">{t('settings.system')}</option><option value="tr">Türkçe</option><option value="en">English</option></select></label></section>}
         {section === 'canvas' && <section className="settings-section"><h2>{t('settings.canvas')}</h2><p>{t('settings.canvasHint')}</p><label className="range-setting"><span><strong>{t('settings.zoomSensitivity')}</strong><small>{t('settings.zoomHint')}</small></span><input aria-label={t('settings.zoomSensitivity')} type="range" min="0.5" max="4" step="0.5" value={v.zoomSensitivity} onChange={event => { const zoomSensitivity = Number(event.target.value); onZoomSensitivity(zoomSensitivity); void update({...v, zoomSensitivity}); }}/><output>{v.zoomSensitivity.toFixed(1)}×</output></label><p className="tip">{t('settings.panTip')}</p></section>}
-        {section === 'models' && <section className="settings-section"><h2>{t('settings.models')}</h2><p>{t('settings.modelsHint')}</p><div className="tier-grid">{(Object.keys(tierCopy()) as Array<keyof ReturnType<typeof tierCopy>>).map(tier => <article className={`tier-card ${tier === 'balanced' ? 'recommended' : ''}`} key={tier}><h3>{tierCopy()[tier].title}{tier === 'balanced' && <span>{t('settings.recommended')}</span>}</h3><p>{tierCopy()[tier].copy}</p></article>)}</div><p className="hint">{t('settings.strongerSoon')}</p><h3 className="section-label">{t('settings.installedModels')}</h3>{models.filter(model => model.tier !== 'advanced').map(model => <ModelCard key={model.id} model={model} refresh={refresh}/>)}{!models.length && <p>{t('settings.loadingModels')}</p>}</section>}
+        {section === 'models' && <section className="settings-section"><h2>{t('settings.models')}</h2><p>{t('settings.modelsHint')}</p><ModelAdvisor models={models} capabilities={capabilities} mode={v.performanceMode} refresh={refresh}/><p className="hint">{t('settings.strongerSoon')}</p><h3 className="section-label">{t('settings.installedModels')}</h3>{models.filter(model => model.tier !== 'advanced').map(model => <ModelCard key={model.id} model={model} refresh={refresh}/>)}{!models.length && <p>{t('settings.loadingModels')}</p>}</section>}
         {section === 'performance' && <section className="settings-section"><h2>{t('settings.performance')}</h2><p>{t('settings.performanceHint')}</p><label className="setting-row"><span><strong>{t('settings.mode')}</strong><small>{t('settings.modeHint')}</small></span><select value={v.performanceMode} onChange={event => update({...v, performanceMode: event.target.value as PixelMendPreferences['performanceMode']})}><option value="automatic">{t('settings.modeAuto')}</option><option value="low-resource">{t('settings.modeLow')}</option></select></label><dl className="hardware-facts"><dt>{t('settings.device')}</dt><dd>{capabilities?.accelerator.identity || t('settings.deviceUnknown')}</dd><dt>{t('settings.totalMemory')}</dt><dd>{formatBytes(capabilities?.host_ram_total_bytes)}</dd><dt>{t('settings.availableMemory')}</dt><dd>{formatBytes(capabilities?.host_ram_available_bytes)}</dd><dt>{t('settings.aiPath')}</dt><dd>{capabilities?.execution_providers.includes('CoreMLExecutionProvider') ? 'Apple Core ML + CPU' : t('settings.cpuPath')}</dd><dt>{t('settings.memoryKind')}</dt><dd>{capabilities?.accelerator.memory_kind === 'unified' ? t('settings.unified') : t('settings.notReported')}</dd><dt>{t('settings.outputLimit')}</dt><dd>{capabilities?.policy?.max_output_pixels ? `${capabilities.policy.max_output_pixels / 1e6} MP` : t('settings.waiting')}</dd></dl><button onClick={refresh}>{t('settings.refresh')}</button></section>}
         {section === 'about' && <section className="settings-section"><h2>{t('settings.about')}</h2><p>{t('settings.aboutHint')}</p><dl className="hardware-facts"><dt>{t('settings.version')}</dt><dd>{__APP_VERSION__}</dd><dt>{t('settings.providers')}</dt><dd>{capabilities?.execution_providers.join(', ') || t('settings.waiting')}</dd></dl></section>}
         {(error || settingsError) && <p className="inline-error" role="alert">{error || settingsError}</p>}
       </main>
     </div>
-  </section>;
+   </section>
+  </div>;
 }

@@ -80,19 +80,21 @@ export function ExportDialog({editor}: {editor: Editor}) {
     <Dialog label={t('export.title')} onCancel={close} className="export">
       <h2>{t('export.title')}</h2>
       {photo && <p>{t('export.size', {width: photo.width, height: photo.height})}</p>}
+      <section className="sheet-card"><h3>{t('export.format')}</h3>
       <div className="export-formats" role="radiogroup" aria-label={t('export.format')}>
         {FORMATS.filter(item => mac || !item.mac).map(item => (
           <label key={item.format} className="choice"><input type="radio" name="export-format" checked={format === item.format} onChange={() => setFormat(item.format)} />
             <span><strong>{item.label}</strong><small>{t(`export.hint.${item.format}` as Parameters<typeof t>[0])}</small></span></label>
         ))}
       </div>
-      {choice.lossy && (
+      </section>
+      {choice.lossy && (<section className="sheet-card"><h3>{t('export.options')}</h3>
         <label className="slider"><span className="slider-label">{t('export.quality')}</span>
           <span className="slider-row"><input type="range" min={40} max={100} value={quality} onChange={event => setQuality(+event.target.value)} />
             <input aria-label={t('export.qualityPercent')} type="number" min={40} max={100} value={quality} onChange={event => setQuality(Math.max(40, Math.min(100, +event.target.value || 40)))} /><span className="unit">%</span></span>
         </label>
-      )}
-      <p className="hint">{t('export.privacy')}</p>
+      </section>)}
+      <p className="hint export-privacy">{t('export.privacy')}</p>
       <div className="sheet-actions">
         <button className="secondary-button" onClick={close}>{t('common.cancel')}</button>
         <button className="primary-button" autoFocus onClick={async () => { close(); await editor.saveImage({format, ...(choice.lossy ? {quality} : {})}); }}>{t('export.save')}</button>

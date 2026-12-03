@@ -11,6 +11,7 @@ export type JobSnapshot = {job_id:string;status:string;seed?:number;result_ids:s
 type GenerativeCommon = {prompt:string;promptLanguage:'tr'|'en';englishOverride?:string;profile:'low-resource'|'balanced';seed?:number};
 export type GenerativeRequest = GenerativeCommon & ({operation:'text_edit';assetId:string;selectionStrokes:Stroke[];paintStrokes:Stroke[];fillFirst?:boolean}|{operation:'text_to_image';aspect:'square'|'landscape'|'portrait'});
 export type GenerativePreflight = {ready:boolean;reason?:{code:string;message:string};seed:number;width:number;height:number;profile:string;available_memory_bytes?:number;required_available_memory_bytes?:number;execution_mode?:'fast'|'adaptive';memory_pressure?:'normal'|'warning'|'critical'|'unknown';waiting_for_memory?:boolean};
+export type RecentProject = {id:string;name:string;width:number;height:number;at:number;thumb:string|null};
 export type Preferences = Pick<PixelMendPreferences, 'language' | 'theme'> & Partial<PixelMendPreferences>;
 export interface DesktopBridge {
   generativeMemory(request:GenerativeRequest):Promise<GenerativePreflight>;
@@ -34,6 +35,10 @@ export interface DesktopBridge {
   batchStart(options:{operation:BatchOperation;format:ExportFormat;quality?:number;ai?:boolean}):Promise<BatchState>;
   batchControl(action:'pause'|'resume'|'cancel'):void;
   onBatch(callback:(state:BatchState)=>void):()=>void;
+  recentList():Promise<RecentProject[]>;
+  recentOpen(id:string):Promise<{kind:'image';asset:AssetView}|{kind:'project';document:EditorDocument}>;
+  recentMenu(id:string,labels:{open:string;reveal:string;remove:string}):Promise<'open'|'removed'|null>;
+  pendingName():Promise<string|null>;
   openPending():Promise<{kind:'image';asset:AssetView}|{kind:'project';document:EditorDocument}|null>;
   documentState(value:{open:boolean;dirty:boolean}):void;
   progress(value:number):void;

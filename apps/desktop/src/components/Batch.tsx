@@ -27,7 +27,7 @@ export function BatchDialog({editor}: {editor: Editor}) {
       <h2>{t('batch.title')}</h2>
       <p>{t('batch.hint')}</p>
       {!state ? (
-        <div className="batch-form">
+        <div className="batch-form sheet-card">
           <div className="batch-row"><button className="secondary-button" onClick={async () => setFiles(await window.pixelmend.batchFiles() ?? files)}>{t('batch.chooseFiles')}</button>
             <span className="hint">{files.length ? t('batch.files', {count: files.length}) : t('batch.noFiles')}</span></div>
           <label className="field"><span>{t('batch.operation')}</span>
@@ -47,7 +47,7 @@ export function BatchDialog({editor}: {editor: Editor}) {
           <p className="hint">{t('batch.gentle')}</p>
         </div>
       ) : (
-        <div className="batch-progress">
+        <div className="batch-progress sheet-card">
           <div className="slider-head"><strong>{t(`batch.status.${state.status}` as Parameters<typeof t>[0])}</strong><span>{state.done} / {state.total}</span></div>
           <progress value={state.done} max={state.total} />
           <ul className="batch-list">{state.items.map((item, index) => (

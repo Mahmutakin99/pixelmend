@@ -113,12 +113,22 @@ function GenerateDialog({editor}: {editor: Editor}) {
         <div className="generate-form">
           <GenerativePanel kind="text_to_image" state={editor.gen} capabilities={editor.capabilities} models={editor.models}
             start={editor.startGenerative} cancel={() => void editor.gen.session.cancel()} discard={() => void editor.gen.session.discard()}
-            accept={editor.requestGenerated} settings={() => editor.setShowSettings(true)} />
+            accept={editor.requestGenerated} settings={() => editor.openSettings('models')} />
         </div>
         <div className="generate-preview">{editor.gen.candidate ? <img src={editor.gen.candidate.asset.preview} alt={t('generate.preview')} /> : <p>{t('generate.placeholder')}</p>}</div>
       </div>
       <div className="sheet-actions"><button className="secondary-button" disabled={editor.gen.busy} aria-label={t('generate.close')} onClick={close}>{t('common.close')}</button></div>
     </Dialog>
+  );
+}
+
+function Opening({name}: {name: string}) {
+  return (
+    <main className="opening" role="status" aria-live="polite">
+      <span className="opening-spinner" aria-hidden />
+      <h1>{t('opening.title')}</h1>
+      <p>{name}</p>
+    </main>
   );
 }
 
@@ -130,9 +140,9 @@ function Root() {
   const editor = useEditor();
   return (
     <>
-      {editor.doc ? <Workspace editor={editor} /> : <Home editor={editor} />}
+      {editor.doc ? <Workspace editor={editor} /> : editor.opening ? <Opening name={editor.opening} /> : <Home editor={editor} />}
       <GenerateDialog editor={editor} />
-      {editor.showSettings && <Settings value={editor.settings} close={() => editor.setShowSettings(false)} set={value => editor.setSettingsLocal(value as never)}
+      {editor.showSettings && <Settings initialSection={editor.settingsSection} value={editor.settings} close={() => editor.setShowSettings(false)} set={value => editor.setSettingsLocal(value as never)}
         models={editor.models} capabilities={editor.capabilities} refresh={editor.refreshModels} error={editor.modelError} />}
       <ExitDialogs editor={editor} />
       <ShortcutsDialog editor={editor} />
